@@ -364,6 +364,11 @@ function proximaSegunda(){ const h = new Date(); h.setHours(0, 0, 0, 0); return 
 // Primeiro dia que dá para receber: o próximo dia útil; se ele é amanhã e já passou das 21h (pedido da padaria fechado), o dia útil depois dele
 // Link pessoal de cliente nova (?novo=1): nunca recebeu, então começa na próxima entrega e paga só os dias que faltam
 const NOVA = qp.get("novo") === "1";
+// Período combinado no link (?per=AAAA-MM-DD_AAAA-MM-DD,AAAA-MM-DD_AAAA-MM-DD): o cliente paga de uma vez só esses intervalos (ex.: dezembro até o dia 23 + a segunda quinzena de janeiro)
+const PERIODO = (qp.get("per") || "").split(",").map(x => x.split("_")).filter(x => x.length === 2 && x.every(D => /^\d{4}-\d{2}-\d{2}$/.test(D)) && x[0] <= x[1]).sort((a, b) => a[0] < b[0] ? -1 : 1);
+function diasDoPeriodo(){ const l = []; PERIODO.forEach(([a, b]) => { for (let d = parse(a); iso(d) <= b; d = mais(d, 1)) if (d.getDay() >= 1 && d.getDay() <= 5 && st.dias.includes(d.getDay()) && !CONFIG.feriados[iso(d)]) l.push(d); }); return l; }
+// texto dos intervalos pelas entregas de verdade (16/01 sábado vira 18/01)
+function textoPeriodoCombinado(){ return PERIODO.map(([a, b]) => { const l = diasDoPeriodo().filter(d => iso(d) >= a && iso(d) <= b); return l.length ? ddmm(l[0]) + " a " + ddmm(l[l.length - 1]) : ""; }).filter(Boolean).join(" e "); }
 // Link pessoal de quem já é cliente: o plano começa na segunda da semana que está sendo cobrada
 // (?ini=AAAA-MM-DD vindo do app de gestão; sem ele, de segunda a quinta é a segunda desta semana)
 const INICIO_SEMANA = (() => {
@@ -389,6 +394,10 @@ function inicioEscolhido(){
   return d;
 }
 function periodos(){
+  if (PERIODO.length) {
+    const dias = diasDoPeriodo(), ini0 = dias[0] || parse(PERIODO[0][0]), fim0 = dias[dias.length - 1] || ini0;
+    return { inicio: ini0, avulsos: dias, restam: 0, mes: "", fimMes: fim0, disp: ["semana"], semana: { ini: ini0, fim: fim0, sem: 0, fechaMes: false } };
+  }
   const inicio = inicioEscolhido();
   // o plano começa na segunda; se a pessoa começa no meio da semana, os dias até sexta entram avulsos
   // (se os dias antes do início são feriado, ex.: segunda feriado e começa na terça, o plano começa na segunda e o feriado sai do valor)
@@ -457,14 +466,14 @@ function calc(){
     if (ant.valor) { cheio[k] = r2(cheio[k] + ant.valor); planos[k] = r2(planos[k] + ant.valor); }
     if (CREDITO) { const usa = Math.min(CREDITO, planos[k]); cheio[k] = r2(cheio[k] - usa); planos[k] = r2(planos[k] - usa); }
   });
-  const textoAvulso = per.avulsos.length ? per.avulsos.map(d => DIASEM[d.getDay()]).join(" e ") + " (" + per.avulsos.map(ddmm).join(" e ") + ")" : "";
-  if (avulso) linhas.push([`Esta semana: ${textoAvulso}`, avulso]);
+  const textoAvulso = PERIODO.length ? `${textoPeriodoCombinado()} · ${per.avulsos.length} dias de entrega` : per.avulsos.length ? per.avulsos.map(d => DIASEM[d.getDay()]).join(" e ") + " (" + per.avulsos.map(ddmm).join(" e ") + ")" : "";
+  if (avulso) linhas.push([PERIODO.length ? `Período combinado: ${textoAvulso}` : `Esta semana: ${textoAvulso}`, avulso]);
   return { ok: true, linhas, semana, per, cheio, planos, desc, falta, avulso, textoAvulso, fer, ant };
 }
 const NOMEPLANOC = (c, k) => k === "mensal" ? `Mensal (até ${ddmm(c.per.fimMensal || c.per.fimMes)})` : NOMEPLANO[k];
 const textoPeriodo = p => `${ddmm(p.ini)} a ${ddmm(p.fim)} · ${p.sem} semana${p.sem > 1 ? "s" : ""}`;
 const textoFeriado = (c, k) => c.fer && c.fer[k] && c.fer[k].length ? ` · sem entrega em ${c.fer[k].map(D => ddmm(parse(D)) + " (" + CONFIG.feriados[D] + ")").join(", ")}, já descontado` : "";
-const textoPlano = (c, k) => (c.ant.valor ? "dias já recebidos + " : "") + (CREDITO ? "com crédito · " : "") + (c.avulso ? `${ddmm(c.per.inicio)} a ${ddmm(c.per[k].fim)} · ${c.per.avulsos.length} dia${c.per.avulsos.length > 1 ? "s" : ""}${c.per[k].sem ? ` + ${c.per[k].sem} semana${c.per[k].sem > 1 ? "s" : ""}` : ""}` : textoPeriodo(c.per[k])) + textoFeriado(c, k);
+const textoPlano = (c, k) => PERIODO.length ? (CREDITO ? "com crédito · " : "") + c.textoAvulso : (c.ant.valor ? "dias já recebidos + " : "") + (CREDITO ? "com crédito · " : "") + (c.avulso ? `${ddmm(c.per.inicio)} a ${ddmm(c.per[k].fim)} · ${c.per.avulsos.length} dia${c.per.avulsos.length > 1 ? "s" : ""}${c.per[k].sem ? ` + ${c.per[k].sem} semana${c.per[k].sem > 1 ? "s" : ""}` : ""}` : textoPeriodo(c.per[k])) + textoFeriado(c, k);
 // Feriado nunca bloqueia o dia da semana: o pedido vale para as próximas semanas, e a data do feriado só sai do valor.
 // Aqui só se descobre a data do feriado de cada dia, para avisar no botão.
 function feriadosPorDia(){
@@ -497,7 +506,7 @@ function render(){
   const c = calc();
   const disp = c.ok ? c.per.disp : ["semanal", "quinzenal", "mensal"];
   const seloDe = k => c.ok && c.desc[k] ? `<span class="selo">${brl(CONFIG.descontoMensal)} de desconto</span>` : c.ok && c.falta[k] ? `<span class="selo cinza">falta ${brl(c.falta[k])} p/ desconto</span>` : "";
-  $("#planos").innerHTML = disp.map(k => `<button class="opt big" type="button" data-plano="${k}" aria-pressed="${st.plano === k}"><b>${c.ok ? NOMEPLANOC(c, k) : NOMEPLANO[k]} ${seloDe(k)}</b><small>${c.ok ? (c.desc[k] ? `<s>${brl(c.cheio[k])}</s> ` : "") + brl(c.planos[k]) + " · " + textoPlano(c, k) : "—"}</small></button>`).join("") + `<p class="regra">Pagando até o fim do mês, pedidos de ${brl(CONFIG.minimoDesconto)} ou mais ganham ${brl(CONFIG.descontoMensal)} de desconto.${c.ok && c.per.restam === 2 ? ` Faltam só 2 semanas em ${c.per.mes}: o quinzenal fecha o mês.` : c.ok && c.per.restam === 1 ? ` Última semana de ${c.per.mes}: o mensal já inclui ${c.per.mesMensal} inteiro.` : ""}</p>`;
+  $("#planos").innerHTML = disp.map(k => `<button class="opt big" type="button" data-plano="${k}" aria-pressed="${st.plano === k}"><b>${c.ok ? NOMEPLANOC(c, k) : NOMEPLANO[k]} ${seloDe(k)}</b><small>${c.ok ? (c.desc[k] ? `<s>${brl(c.cheio[k])}</s> ` : "") + brl(c.planos[k]) + " · " + textoPlano(c, k) : "—"}</small></button>`).join("") + (PERIODO.length ? "" : `<p class="regra">Pagando até o fim do mês, pedidos de ${brl(CONFIG.minimoDesconto)} ou mais ganham ${brl(CONFIG.descontoMensal)} de desconto.${c.ok && c.per.restam === 2 ? ` Faltam só 2 semanas em ${c.per.mes}: o quinzenal fecha o mês.` : c.ok && c.per.restam === 1 ? ` Última semana de ${c.per.mes}: o mensal já inclui ${c.per.mesMensal} inteiro.` : ""}</p>`);
   $("#resumo").textContent = c.ok ? `${nFr() ? st.paes + " pães por dia" : "Só pães especiais"} · ${st.dias.length} dia${st.dias.length > 1 ? "s" : ""} por semana` : c.motivo;
   $("#linhas").innerHTML = c.ok ? c.linhas.map(([t, v]) => `<div><span>${t}</span><b>${brl(v)}</b></div>`).join("") + `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Por semana</b></span><b>${brl(c.semana)}</b></div>` + (c.ant.valor ? `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Dias antes do início do plano</b>${c.ant.txt ? "<br>" + esc(c.ant.txt) : ""}<br><small>somado no plano abaixo</small></span><b>+ ${brl(c.ant.valor)}</b></div>` : "") + (CREDITO ? `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Seu crédito</b><br><small>descontado no plano abaixo</small></span><b>− ${brl(CREDITO)}</b></div>` : "") : "";
   $("#calcPlanos").innerHTML = disp.map(k => `<button class="plan${c.ok && (c.desc[k] || c.falta[k]) ? " mensal" : ""}" type="button" data-plano="${k}" aria-pressed="${st.plano === k}">${c.ok && c.desc[k] ? `<span class="selo flut">Aproveite: ${brl(CONFIG.descontoMensal)} de desconto</span>` : c.ok && c.falta[k] ? `<span class="selo flut cinza">Falta ${brl(c.falta[k])} para ganhar ${brl(CONFIG.descontoMensal)} de desconto</span>` : ""}<span>${c.ok ? NOMEPLANOC(c, k) : NOMEPLANO[k]}<small>${c.ok ? textoPlano(c, k) : ""}</small></span><b>${c.ok && c.desc[k] ? `<s>${brl(c.cheio[k])}</s>` : ""}${c.ok ? brl(c.planos[k]) : "—"}</b></button>`).join("");
@@ -505,7 +514,7 @@ function render(){
   $("#avisoDias").hidden = st.dias.length >= MIN_DIAS; $("#avisoDias").textContent = `O mínimo é ${MIN_DIAS} dias por semana (você marcou ${st.dias.length}).`;
   $("#confirmar").disabled = !c.ok; $("#barGo").disabled = !c.ok;
   $("#mini").style.gridTemplateColumns = `repeat(${disp.length},minmax(0,1fr))`;
-  $("#mini").innerHTML = disp.map(k => `<button type="button" data-plano="${k}" aria-pressed="${st.plano === k}"><small>${NOMEPLANO[k]}</small><b>${c.ok ? brl(c.planos[k]) : "—"}</b>${c.ok && c.desc[k] ? `<i class="ok">−${brl(CONFIG.descontoMensal)} desconto</i>` : c.ok && c.falta[k] ? `<i class="falta">falta ${brl(c.falta[k])} p/ desconto</i>` : `<i>${c.ok ? c.per[k].sem + (c.per[k].sem > 1 ? " semanas" : " semana") : ""}</i>`}</button>`).join("");
+  $("#mini").innerHTML = disp.map(k => `<button type="button" data-plano="${k}" aria-pressed="${st.plano === k}"><small>${NOMEPLANO[k]}</small><b>${c.ok ? brl(c.planos[k]) : "—"}</b>${c.ok && c.desc[k] ? `<i class="ok">−${brl(CONFIG.descontoMensal)} desconto</i>` : c.ok && c.falta[k] ? `<i class="falta">falta ${brl(c.falta[k])} p/ desconto</i>` : `<i>${!c.ok ? "" : PERIODO.length ? c.per.avulsos.length + " dias" : c.per[k].sem + (c.per[k].sem > 1 ? " semanas" : " semana")}</i>`}</button>`).join("");
 }
 
 document.addEventListener("click", e => {
@@ -555,7 +564,7 @@ function dadosPedido(c){
   return { n: $("#nome").value.trim(), c: $("#cond").value, h: $("#casa").value.trim(), p: st.paes, d: st.dias,   // sem pão francês em nenhum dia: o banco exige p ≥ 1, e a marca "Sem pão francês" em cada dia vale mais
     // frios + pães especiais do dia, juntos no mesmo campo (o banco já aceita este campo)
     f: Object.fromEntries(st.dias.map(d => [d, [...(semFr(d) ? ["Sem pão francês"] : []), ...(CONFIG.diasFrios[d] ? st.frios[d] || [] : []), ...EXTRAS.flatMap(e => { const j = (st.extras[d] || {})[e.k]; return j != null && e.ops[j] ? [`${e.nome} (${e.ops[j].q} un)`] : []; })]]).filter(([, l]) => l.length)),
-    pl: st.plano === "semana" ? "semanal" : st.plano, v: c.planos[st.plano], s: c.semana, i: iso(c.per.inicio), ini: iso(c.per.inicio), fim: iso(c.per[st.plano].fim), a: c.ant.valor, t: TESTE ? 1 : 0 };
+    pl: PERIODO.length && ["semanal","quinzenal","mensal"].includes(qp.get("pl")) ? qp.get("pl") : st.plano === "semana" ? "semanal" : st.plano, v: c.planos[st.plano], s: c.semana, i: iso(c.per.inicio), ini: iso(c.per.inicio), fim: iso(c.per[st.plano].fim), a: c.ant.valor, t: TESTE ? 1 : 0 };
 }
 function codigoPedido(c){ return "PNC1." + btoa(unescape(encodeURIComponent(JSON.stringify(dadosPedido(c))))); }
 // Grava o pedido no banco do Pão na Cesta (aparece em "Pedidos novos" no app de gestão)
@@ -647,8 +656,8 @@ if (qp.get("p")) {
   st.frios = {}; (qp.get("f") || "").split(";").forEach(par => { const [dia, itens] = par.split(":"); if (CONFIG.diasFrios[dia] && itens) st.frios[dia] = itens.split(",").filter(i => i in CONFIG.frios); });
   if (["semanal","quinzenal","mensal"].includes(qp.get("pl"))) st.plano = qp.get("pl");
   if (Number(qp.get("v")) > 0) COMBINADO = { v: Number(qp.get("v")), cfg: cfgAtual() };
-  st.dias = [];
-  if (qp.get("n")) { const b = document.createElement("div"); b.className = "boasvindas"; b.innerHTML = `<b></b><span>Seu pedido já vem com ${NOVA ? "o que combinamos" : "os pães e frios de hoje"}. Marque os dias em que quer receber, confira e faça o Pix.</span>`; b.querySelector("b").textContent = `Olá, ${qp.get("n").split(" ")[0]}!`; $("#tela-pedido").prepend(b); }
+  st.dias = PERIODO.length ? (d.length ? d : [1,2,3,4,5]) : [];   // período combinado: os dias já vêm marcados, é só conferir e pagar
+  if (qp.get("n")) { const b = document.createElement("div"); b.className = "boasvindas"; b.innerHTML = `<b></b><span>${PERIODO.length ? "Seu pedido já vem pronto para o período combinado: " + textoPeriodoCombinado() + ". É só conferir e fazer o Pix." : `Seu pedido já vem com ${NOVA ? "o que combinamos" : "os pães e frios de hoje"}. Marque os dias em que quer receber, confira e faça o Pix.`}</span>`; b.querySelector("b").textContent = `Olá, ${qp.get("n").split(" ")[0]}!`; $("#tela-pedido").prepend(b); }
 }
 $("#inicio").min = iso(primeiroDia());
 if (!$("#inicio").value || $("#inicio").value < $("#inicio").min || INICIO_SEMANA) $("#inicio").value = iso(primeiroDia());
@@ -657,6 +666,7 @@ if (NOVA) {
 }
 // Quem está começando paga só os dias até sexta; quem quiser escolhe um plano maior
 if ((NOVA || !qp.get("n")) && periodos().disp.includes("semana")) st.plano = "semana";
+if (PERIODO.length) { NOMEPLANO.semana = "Período combinado"; st.plano = "semana"; const s2 = document.querySelector('[aria-labelledby="s1b"]'); if (s2) s2.hidden = true; const d0 = diasDoPeriodo()[0]; if (d0) $("#inicio").value = iso(d0); }
 $("#inicio").addEventListener("change", render);
 $("#avisoTeste").hidden = !TESTE;
 $("#avisoPredio").hidden = !PREDIO;
