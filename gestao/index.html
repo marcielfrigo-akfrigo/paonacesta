@@ -600,7 +600,8 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     const out = [];
     norm(txt).split(/,| e /).map(s => s.trim()).filter(Boolean).forEach(s => {
       const q = (s.match(/(\d+)\s*un/) || [])[1] || "";
-      if (s.includes("batata")) out.push("Pão de batata" + (q ? " (" + q + ")" : ""));
+      if (s.includes("chocotone")) out.push("Chocotone" + (q ? " (" + q + ")" : ""));
+      else if (s.includes("batata")) out.push("Pão de batata" + (q ? " (" + q + ")" : ""));
       else if (s.includes("caseirinho")) out.push("Pão caseirinho" + (q ? " (" + q + ")" : ""));
       else if (s.includes("vitaminado")) out.push("Vitaminado" + (q ? " (" + q + ")" : ""));
       else if (s.includes("peito")) out.push("Peito de peru");
@@ -612,9 +613,9 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     return out;
   }
   // pães especiais (batata, caseirinho, vitaminado) vão em azul na rota; frios continuam em laranja
-  const ehEsp = i => /^(Pão de batata|Pão caseirinho|Vitaminado)/.test(i);
+  const ehEsp = i => /^(Pão de batata|Pão caseirinho|Vitaminado|Chocotone)/.test(i);
   // Pedido da padaria: pães especiais (batata, caseirinho, vitaminado; do menor para o maior) logo abaixo do francês, frios por último
-  const ordEsp = i => ["Pão de batata", "Pão caseirinho", "Vitaminado"].findIndex(t => i.startsWith(t));
+  const ordEsp = i => ["Pão de batata", "Pão caseirinho", "Vitaminado", "Chocotone"].findIndex(t => i.startsWith(t));
   const numEsp = i => Number((i.match(/\((\d+)\)/) || [])[1]) || 0;
   const itensPed = friT => { const k = Object.keys(friT); return { esp: k.filter(ehEsp).sort((x, y) => ordEsp(x) - ordEsp(y) || numEsp(x) - numEsp(y)), fri: k.filter(i => !ehEsp(i)).sort() }; };
   function friosDe(c, D){
@@ -759,7 +760,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   // A gestão publica em publico/quadro-{código} (área pública que já existe nas regras) os próximos dias de entrega; a tela da parede só lê.
   let quadroUltimo = "";
   function quadroDoDia(M){
-    const pe = M.porE, ehEspP = i => /^(Pão de batata|Pão caseirinho|Vitaminado)/.test(i), its = Object.keys(M.friT).sort();
+    const pe = M.porE, ehEspP = i => /^(Pão de batata|Pão caseirinho|Vitaminado|Chocotone)/.test(i), its = Object.keys(M.friT).sort();
     const ordem = e => { const k = ENT.indexOf(e); return k < 0 ? 99 : k; };
     const cols = Object.keys(pe).filter(e => pe[e].paes > 0 || pe[e].lista.length).sort((a, b) => ordem(a) - ordem(b))
       .map(e => ({ n: e, cor: COR[e] || "", ent: pe[e].lista.length, paes: pe[e].paes, sac: pe[e].sac, fri: pe[e].frios }));
@@ -1109,7 +1110,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
       const mud = cols.flatMap(e => pe[e].mud.map(m => ({ ...m, e })));
       // "Entregas de pão francês" = só os saquinhos de francês; pão especial fica em bloco separado (pedido do Marciel, 16/11)
       const sacDe = e => Object.values(pe[e].sac).reduce((a, b) => a + b, 0);
-      const ehEspQ = i => /^(Pão de batata|Pão caseirinho|Vitaminado)/.test(i);
+      const ehEspQ = i => /^(Pão de batata|Pão caseirinho|Vitaminado|Chocotone)/.test(i);
       const itEsp = Object.keys(M.friT).filter(ehEspQ).sort(), itFri = Object.keys(M.friT).filter(i => !ehEspQ(i)).sort();
       const linhasIt = its => its.map(i => `<tr class="frow"><td><b>${i}</b></td>${cols.map(e => `<td>${pe[e].frios[i] || "·"}</td>`).join("")}</tr>`).join("");
       corpo = `<div class="panel"><div class="ptitle"><h2>Quadro das entregas</h2><span class="muted">${tit(D)}</span></div>

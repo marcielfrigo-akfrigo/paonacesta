@@ -134,7 +134,7 @@ h1{font:400 38px/1.12 var(--display);margin:0 0 6px;letter-spacing:-.5px;text-wr
 .xgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .xgrid .xday{margin-top:0;padding:10px}.xgrid .rep{padding:4px 9px;font-size:11px;min-height:30px}.xgrid .xh h3{font-size:12px;letter-spacing:.6px}
 @media(min-width:700px){.xgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.xfotos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.xfotos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
 .xfotos div{text-align:center;font-size:12px;line-height:1.2}
 .xfotos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;margin-bottom:4px}
 .xgrid .xit{padding:8px 0}.xgrid .xb>b{font-size:13px}
@@ -295,7 +295,9 @@ const CONFIG = {
   extras: [
     { k: "batata", nome: "Pão de batata", foto: ["batata2.jpg","batata4.jpg"], ops: [{ q: 2, v: 5.16 }, { q: 4, v: 10.32 }] },
     { k: "caseirinho", nome: "Pão caseirinho", foto: ["caseirinho2.jpg","caseirinho4.jpg"], ops: [{ q: 2, v: 4.76 }, { q: 4, v: 9.52 }] },
-    { k: "vitaminado", nome: "Pãozinho vitaminado", foto: ["vitaminado9.jpg"], ops: [{ q: 9, v: 16.5 }] }
+    { k: "vitaminado", nome: "Pãozinho vitaminado", foto: ["vitaminado9.jpg"], ops: [{ q: 9, v: 16.5 }] },
+    // Chocotone da Chantilly (Natal): só nas entregas de quinta e sexta
+    { k: "chocotone", nome: "Chocotone", foto: ["chocotone.jpg"], ops: [{ q: 1, v: 29.5 }], dias: [4, 5] }
   ],
   frios: { "Presunto": 14, "Mussarela": 20, "Peito de peru": 20, "Queijo prato": 23, "Mortadela defumada": 14 },
   condominios: ["Bosque dos Tamburis","Bourbon","Central Parque","Dama 1","Dama 2","Dama 3","Dama Beatriz","Dama Belvedere","Gramado","Porto Madeiro","Quinta das Flores","Valência 1","Vila Toscana"],
@@ -329,6 +331,8 @@ const semFr = w => !!(st.semF || {})[w];
 const nFr = () => st.dias.filter(d => !semFr(d)).length;
 // com só 3 dias na semana, o dia sem francês precisa de pelo menos 4 pães especiais (o de 2 não vale)
 const opValida = (d, o) => !(semFr(d) && st.dias.length === 3 && o.q === 2);
+// pão especial que só sai em alguns dias da semana (ex.: chocotone na quinta e na sexta)
+const noDia = (e, d) => !e.dias || e.dias.includes(Number(d));
 const temEspecial = d => EXTRAS.some(e => { const j = (st.extras[d] || {})[e.k]; return j != null && e.ops[j]; });
 const extraDia = w => EXTRAS.reduce((s, e) => { const j = (st.extras[w] || {})[e.k]; return s + (j != null && e.ops[j] ? e.ops[j].v : 0); }, 0);
 const extrasTexto = () => DIAS.filter(([d]) => st.dias.includes(d)).flatMap(([d, n]) => { const it = EXTRAS.flatMap(e => { const j = (st.extras[d] || {})[e.k]; return j != null && e.ops[j] ? [`${e.nome} (${e.ops[j].q} un)`] : []; }); return it.length ? [`${n}: ${it.join(", ")}`] : []; });
@@ -481,12 +485,12 @@ function opcoesInicio(){
 function render(){
   // limpeza: dia desmarcado perde as escolhas; dia sem francês com só 3 dias não aceita pão especial de 2 un
   Object.keys(st.semF || {}).forEach(d => { if (!st.dias.includes(Number(d))) delete st.semF[d]; });
-  st.dias.forEach(d => EXTRAS.forEach(e => { const m = st.extras[d]; if (m && m[e.k] != null && e.ops[m[e.k]] && !opValida(d, e.ops[m[e.k]])) delete m[e.k]; }));
+  st.dias.forEach(d => EXTRAS.forEach(e => { const m = st.extras[d]; if (m && m[e.k] != null && e.ops[m[e.k]] && (!opValida(d, e.ops[m[e.k]]) || !noDia(e, d))) delete m[e.k]; }));
   $("#paes").innerHTML = CONFIG.quantidades.map(q => [q, semanaPaes(q, 5)]).map(([q, v]) => `<button class="opt" type="button" data-paes="${q}" aria-pressed="${q === st.paes}">${q}<small>${brl(v)}/sem</small></button>`).join("");
   const fer = feriadosPorDia();
   $("#dias").innerHTML = DIAS.map(([d, n]) => `<button class="opt" type="button" data-dia="${d}" aria-pressed="${st.dias.includes(d)}">${n}${fer[d] ? `<small>${CONFIG.feriados[fer[d]] === "combinado" ? "sem entrega" : "feriado"} ${ddmm(parse(fer[d]))}</small>` : ""}</button>`).join("");
   $("#frios").innerHTML = Object.entries(CONFIG.diasFrios).map(([d, nome]) => { const on = st.dias.includes(Number(d)); return `<div class="fday"><h3>${nome}</h3>${Object.entries(CONFIG.frios).map(([i, v]) => `<button class="fitem" type="button" data-fd="${d}" data-fi="${i}" aria-pressed="${(st.frios[d] || []).includes(i)}"${v == null || !on ? " disabled" : ""}><i class="ck"></i><span style="flex:1">${i}</span><small>${v == null ? "a confirmar" : "+ " + brl(v) + "/sem"}</small></button>`).join("")}${on ? "" : `<p class="hint" style="margin:8px 0 0">Marque ${nome.toLowerCase()} nos dias para escolher.</p>`}</div>`; }).join("");
-  $("#extras").innerHTML = !st.dias.length ? '<p class="hint">Marque os dias no passo 3 para escolher os pães de cada dia.</p>' : `<div class="xfotos">${EXTRAS.map(e => `<div><img src="fotos-paes/${e.foto[0]}" alt="${e.nome}"><b>${e.nome}</b></div>`).join("")}</div><div class="xgrid">` + DIAS.filter(([d]) => st.dias.includes(d)).map(([d]) => `<div class="xday"><div class="xh"><h3>${DIASEM[d]}</h3>${st.dias.length > 1 ? `<button class="rep" type="button" data-rep="${d}" title="Repetir nos outros dias">Repetir</button>` : ""}</div><div class="xit"><div class="xb"><b>Pão francês</b><div class="xops"><button class="xop" type="button" data-sf="${d}|0" aria-pressed="${!semFr(d)}">${st.paes} un</button><button class="xop" type="button" data-sf="${d}|1" aria-pressed="${semFr(d)}">Sem francês</button></div></div></div>${EXTRAS.map(e => { const j = (st.extras[d] || {})[e.k]; return `<div class="xit"><div class="xb"><b>${e.nome}</b><div class="xops">${e.ops.map((o, k) => `<button class="xop" type="button" data-ex="${d}|${e.k}|${k}" aria-pressed="${j === k}"${opValida(d, o) ? "" : " disabled"}>${o.q + " un"}<small>${brl(o.v)}</small></button>`).join("")}</div></div></div>`; }).join("")}<div class="xtot">${extraDia(d) ? "Dia: " + brl(extraDia(d)) : "nenhum"}</div></div>`).join("") + "</div>";
+  $("#extras").innerHTML = !st.dias.length ? '<p class="hint">Marque os dias no passo 3 para escolher os pães de cada dia.</p>' : `<div class="xfotos">${EXTRAS.map(e => `<div><img src="fotos-paes/${e.foto[0]}" alt="${e.nome}"><b>${e.nome}</b>${e.dias ? `<small style="display:block;font-weight:400">só ${e.dias.map(w => DIASEM[w]).join(" e ")}</small>` : ""}</div>`).join("")}</div><div class="xgrid">` + DIAS.filter(([d]) => st.dias.includes(d)).map(([d]) => `<div class="xday"><div class="xh"><h3>${DIASEM[d]}</h3>${st.dias.length > 1 ? `<button class="rep" type="button" data-rep="${d}" title="Repetir nos outros dias">Repetir</button>` : ""}</div><div class="xit"><div class="xb"><b>Pão francês</b><div class="xops"><button class="xop" type="button" data-sf="${d}|0" aria-pressed="${!semFr(d)}">${st.paes} un</button><button class="xop" type="button" data-sf="${d}|1" aria-pressed="${semFr(d)}">Sem francês</button></div></div></div>${EXTRAS.filter(e => noDia(e, d)).map(e => { const j = (st.extras[d] || {})[e.k]; return `<div class="xit"><div class="xb"><b>${e.nome}</b><div class="xops">${e.ops.map((o, k) => `<button class="xop" type="button" data-ex="${d}|${e.k}|${k}" aria-pressed="${j === k}"${opValida(d, o) ? "" : " disabled"}>${o.q + " un"}<small>${brl(o.v)}</small></button>`).join("")}</div></div></div>`; }).join("")}<div class="xtot">${extraDia(d) ? "Dia: " + brl(extraDia(d)) : "nenhum"}</div></div>`).join("") + "</div>";
   const ops = opcoesInicio(), atual = $("#inicio").value, ehRapida = ops.some(([v]) => v === atual);
   $("#quando").innerHTML = ops.map(([v, t, sub]) => `<button class="opt big" type="button" data-ini="${v}" aria-pressed="${atual === v && !st.outraData}"><b>${t}</b><small>${sub}</small></button>`).join("") + `<button class="opt big" type="button" data-ini="outra" aria-pressed="${!!st.outraData || !ehRapida}"><b>Outra data</b><small>${!ehRapida || st.outraData ? ddmm(parse(atual)) : "escolher no calendário"}</small></button>`;
   $("#outraData").hidden = !(st.outraData || !ehRapida);
