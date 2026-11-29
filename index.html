@@ -366,8 +366,10 @@ const INICIO_SEMANA = (() => {
   if (!qp.get("n") || NOVA) return null;
   const h = new Date(); h.setHours(0, 0, 0, 0); const segAtual = mais(h, h.getDay() === 0 ? -6 : 1 - h.getDay());
   const ini = qp.get("ini");
-  if (/^\d{4}-\d{2}-\d{2}$/.test(ini || "")) { const d = parse(ini); if (d.getDay() === 1 && d >= segAtual && d <= mais(segAtual, 14)) return d; }
-  return h.getDay() >= 1 && h.getDay() <= 4 ? segAtual : null;
+  // de sexta a domingo a semana que se paga já é a próxima: link antigo (da semana que acabou) passa a valer para a semana nova
+  const virou = h.getDay() === 5 || h.getDay() === 6 || h.getDay() === 0, vigente = virou ? mais(segAtual, 7) : segAtual;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(ini || "")) { const d = parse(ini); if (d.getDay() === 1 && d <= mais(vigente, 14)) return d >= vigente ? d : vigente; }
+  return virou ? null : segAtual;
 })();
 // Quem já é cliente (link pessoal) já está na rota: pode seguir no próximo dia útil a qualquer hora
 function primeiroDia(){
