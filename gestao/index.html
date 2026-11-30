@@ -668,7 +668,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   // Cliente nova só entra a partir de amanhã (a entrega de hoje já saiu de madrugada); depois das 21h o pedido da padaria de amanhã já fechou
   function entregaDepoisDeHoje(){
     const prox = D => { while (!ehEntrega(D)) D = addDays(D, 1); return D; }, amanha = addDays(HOJE, 1), D = prox(amanha);
-    return agora.getHours() >= 21 && D === amanha ? prox(addDays(D, 1)) : D;
+    return D;   // sem horário de corte (ordem do Marciel, 29/11/2026): quem pede hoje recebe no próximo dia de entrega
   }
   function diasRota(){ const out = []; let D = HOJE; while (out.length < 4) { if (ehEntrega(D)) out.push(D); D = addDays(D, 1); } return out; }
   function casaRua(end){ const m = String(end || "").trim().match(/^(.*?)[\s,–-]*(?:casa\s*)?(\d+[A-Za-z]?)$/i); return m ? { casa: m[2], rua: m[1] } : { casa: "", rua: String(end || "").trim() }; }
@@ -1636,7 +1636,7 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
     if (alvo) {
       id = alvo.id;
       if (!dados.endereco) dados.endereco = alvo.endereco || "";
-      if (alvo.pagoAte) delete dados.inicio;   // já era cliente: não pode aparecer como "levar a cesta" na rota
+      if (alvo.pagoAte || (alvo.inicio && alvo.inicio <= HOJE)) delete dados.inicio;   // já era cliente (ou já recebia sem ter pago): não sai da rota nem aparece como "levar a cesta" de novo
     }
     else { id = slug(pd.c + " " + pd.n) || "cliente"; while (clientes.some(c => c.id === id)) id += "-2"; }
     const comPag = !!(!pd.t && pd.v && pd.fim);
