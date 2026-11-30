@@ -1003,13 +1003,25 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   // ---------- Cobrança: quem precisa receber o link para pagar a próxima semana ----------
   // Na sexta (e no fim de semana) a cobrança é da semana que vem; de segunda a quinta, da semana atual
   const cobAlvo = () => dow === 5 ? addDays(SEX, 7) : SEX;
+  // Regra do Marciel (29/11/2026): só entra na cobrança quem estava recebendo e o pagamento acabou.
+  // Fica de fora (e vai para o lembrete) quem está suspenso a semana inteira da cobrança, ou quem não recebeu
+  // nenhum dia da semana anterior por suspensão e ainda não voltou (volta sem data ou num dia que ainda não chegou).
+  function suspForaCob(c){
+    if (cancelou(c) || !c.suspenso) return false;
+    const alvo = cobAlvo();
+    if ((!c.suspIni || c.suspIni <= addDays(alvo, -4)) && (!c.volta || c.volta > alvo)) return true;
+    if (c.volta && c.volta <= HOJE) return false;
+    const livre = { ...c, suspenso: false }; let dias = 0;
+    for (let D = addDays(alvo, -11); D <= addDays(alvo, -7); D = addDays(D, 1)) if (recebe(livre, D)) { if (!suspNaData(c, D)) return false; dias++; }
+    return dias > 0;
+  }
   function naCobranca(c){
     const alvo = cobAlvo();
     if (!cancelou(c) && fechada(c)) return true;
     if (cancelou(c) || !(c.valor > 0) || !(c.paes > 0)) return false;
     if ((c.pagoAte || "") >= alvo) return false;
-    // suspenso a semana inteira da cobrança: não manda link agora
-    if (c.suspenso && (!c.suspIni || c.suspIni <= addDays(alvo, -4)) && (!c.volta || c.volta > alvo)) return false;
+    // suspenso: não manda link; vai para o lembrete "Conferir os suspensos"
+    if (suspForaCob(c)) return false;
     // crédito lançado que paga a semana inteira (e o que estiver em atraso): não cobra agora
     if (cobPorCredito(c)) return false;
     return true;
@@ -1039,6 +1051,8 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     };
     return head("Cobrança · semana de " + br(addDays(alvo, -4)) + " a " + br(alvo), "Links da semana.", `Quem precisa pagar para receber de ${br(addDays(alvo, -4))} a ${br(alvo)}. Toque em Copiar link e cole no WhatsApp do cliente. Se o Pix veio direto para você, confira e toque em Pagar.`, `<button class="b" type="button" data-q="linkNovo">${ic("copy")}Link para cliente novo</button><button class="b" type="button" data-q="linkGrupo">${ic("copy")}Link para os grupos</button>`) +
       `<div class="conds" role="group" aria-label="Condomínios"><button type="button" data-cc="" aria-pressed="${cobCond === ""}">Todos os condomínios${falta("") ? `<span class="n">${falta("")}</span>` : ""}</button>${nomesCond.map(n => `<button type="button" data-cc="${esc(n)}" aria-pressed="${cobCond === n}">${esc(n)}${falta(n) ? `<span class="n">${falta(n)}</span>` : ""}</button>`).join("")}</div>
+      ${(() => { const sp = clientes.filter(c => (!cobCond || c.condominio === cobCond) && suspForaCob(c) && c.valor > 0 && (c.pagoAte || "") < alvo).sort((a, b) => a.condominio.localeCompare(b.condominio) || a.nome.localeCompare(b.nome));
+        return sp.length ? `<div class="panel" style="margin-bottom:14px;border-color:var(--due)"><div class="ptitle"><h2>Lembrete: conferir os suspensos <span class="count">${sp.length}</span></h2><span class="muted">Não entram na cobrança. Pergunte a cada um se quer voltar a receber ou se vai parar.</span></div><div class="rows">${sp.map(c => `<div class="row"><div class="rline" style="flex-wrap:wrap"><span class="ini" aria-hidden="true">${esc((c.nome || "?").trim().slice(0,1).toUpperCase())}</span><div class="who" style="cursor:default;flex:1 1 200px;min-width:0"><strong>${esc(c.nome)}</strong><small style="white-space:normal">${esc(c.condominio)} · ${c.paes || 0} pães · pago até ${br(c.pagoAte)}</small><small style="white-space:normal">Suspenso${c.suspIni ? " desde " + br(c.suspIni) : ""} · ${c.volta ? "volta marcada " + br(c.volta) : "sem data de volta"}${c.motivo ? " · " + esc(c.motivo) : ""}</small></div><div class="acts"><button class="b sm" type="button" data-a="editar" data-id="${c.id}">Abrir ficha</button></div></div></div>`).join("")}</div></div>` : ""; })()}
       <div class="panel"><div class="ptitle"><h2>${cobCond ? esc(cobCond) : "Todos"} <span class="count">${lst.length}</span></h2><span class="muted">${env} de ${lst.length} enviados · ${brl(total)} no semanal</span>${env < lst.length ? `<button class="b sm" type="button" data-cobtodos="1">${ic("check")}Marcar ${cobCond ? "todos daqui" : "todos"} como enviados</button>` : ""}</div>
       ${lst.length ? `<div class="rows">${lst.map(row).join("")}</div>` : `<div class="empty">${ic("check")}<h3>Ninguém para cobrar aqui.</h3><p>Todos já estão pagos até ${br(alvo)}.</p></div>`}</div>
       ${(() => { const cr = clientes.filter(c => (!cobCond || c.condominio === cobCond) && (c.pagoAte || "") < alvo && !c.recolher && cobPorCredito(c)); return cr.length ? `<div class="panel" style="margin-top:14px"><div class="ptitle"><h2>Crédito cobre a semana <span class="count">${cr.length}</span></h2><span class="muted">Não precisa mandar link. Toque em Pagar na ficha do cliente para usar o crédito.</span></div><div class="rows">${cr.map(c => `<div class="row"><div class="rline"><span class="ini" aria-hidden="true">${esc(c.nome.slice(0,1).toUpperCase())}</span><div class="who" style="cursor:default"><strong>${esc(c.nome)}</strong><small>${esc(c.condominio)} · crédito ${brl(credDe(c.id))} · semana ${brl(c.valor)}</small></div></div></div>`).join("")}</div></div>` : ""; })()}`;
