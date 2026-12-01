@@ -560,7 +560,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   const credDe = id => credAberto(id).reduce((s, k) => s + (Number(k.valor) || 0), 0);
   const devendo = () => clientes.filter(c => status(c) === "due");
   // Pagou para receber a partir de "ini": se a suspensão cobre esse dia, ela acaba (campos para gravar no cliente)
-  const fimSuspensao = (c, ini) => ({ ...(cancelou(c) ? { cancelado: false, recolher: false } : {}), ...(c.suspenso && ini && (!c.suspIni || c.suspIni <= ini) && (!c.volta || c.volta > ini) ? { suspenso: false, suspIni: "", volta: "", motivo: "" } : {}) });
+  const fimSuspensao = (c, ini) => ({ ...(cancelou(c) ? { cancelado: false, recolher: false, recolherEm: null } : {}), ...(c.suspenso && ini && (!c.suspIni || c.suspIni <= ini) && (!c.volta || c.volta > ini) ? { suspenso: false, suspIni: "", volta: "", motivo: "" } : {}) });
   // Suspenso agora, mas com um pagamento feito depois de suspender que cobre hoje: provavelmente esqueceram de tirar a suspensão
   const suspensoPago = () => clientes.filter(c => status(c) === "off" && pags.some(p => p.clienteId === c.id && (!c.suspIni || p.data >= c.suspIni) && (p.antes || "") < HOJE && (p.depois || "") >= HOJE));
 
@@ -786,7 +786,10 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     }
   }
   // Cesta recolhida: o entregador tocou em "Recolhido" na rota; a gestão tira "recolher a cesta" do cliente (continua cancelado)
+  // Só vale o toque feito DEPOIS de a cesta ser marcada para recolher (recolherEm): a marca de "entregue" do mesmo dia,
+  // feita antes do cancelamento, não é cesta recolhida (defeito de 27/11 a 01/12/2026: o aviso sumia sozinho)
   async function guardarRecolhidos(){
+    for (const c of clientes.filter(x => x.recolher && !x.recolherEm)) { c.recolherEm = Date.now(); try { await db.doc("clientes/" + c.id).update({ recolherEm: c.recolherEm }); } catch (err) {} }
     for (const r of Object.values(rotasDocs)) {
       for (const [D, ids] of Object.entries(r.entregues || {})) {
         if (!/^\d{4}-\d\d-\d\d$/.test(D)) continue;
@@ -794,7 +797,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
         for (const [id, marca] of Object.entries(ids || {})) {
           if (!marca || !itens.some(i => i.id === id && i.rec)) continue;
           const c = clientes.find(x => x.id === id);
-          if (c && c.recolher) { try { await db.doc("clientes/" + id).update({ recolher: false }); } catch (err) {} }
+          if (c && c.recolher && typeof marca === "number" && marca > (c.recolherEm || Infinity)) { try { await db.doc("clientes/" + id).update({ recolher: false, recolherEm: null }); } catch (err) {} }
         }
       }
     }
@@ -1552,6 +1555,8 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
       volta: $("#fVolta").value || "", motivo: $("#fMotivo").value.trim(), recolher: $("#fRecolher").checked, cancelado: $("#fCancel").checked || $("#fRecolher").checked, obs: $("#fObs").value.trim() };
     // cancelado não fica na lista de suspensos
     if (dados.cancelado) Object.assign(dados, { suspenso: false, suspIni: "", volta: "" });
+    // hora em que a cesta foi marcada para recolher (só o toque do entregador depois disso dá baixa)
+    dados.recolherEm = dados.recolher ? ((clientes.find(x => x.id === editId) || {}).recolher && (clientes.find(x => x.id === editId) || {}).recolherEm) || Date.now() : null;
     const ant = (clientes.find(x => x.id === editId) || {}).friosExtra || {}, fx = {};
     Object.keys(ant).filter(d => d >= HOJE).forEach(d => fx[d] = ant[d]);
     const exDia = $("#fExDia").value, exIt = $("#fExItens").value.trim();
@@ -1746,7 +1751,7 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
     const live = $("#live");
     if (!db) { aviso("Não foi possível abrir os dados. Entre na sua conta do Claude e abra a página de novo."); live.querySelector("span").textContent = "Sem conexão"; return; }
     db.doc("config/app").onSnapshot(s => { cfg = (s.exists && s.data()) || cfg; mesclar(); render(); }, () => {});
-    db.collection("clientes").onSnapshot(s => { raw = s.docs.map(d => ({ id: d.id, ...d.data() })); mesclar(); publicarNomes(); loaded.cli = true; aviso(""); live.className = "live"; live.querySelector("span").textContent = "Dados ao vivo"; render(); },
+    db.collection("clientes").onSnapshot(s => { raw = s.docs.map(d => ({ id: d.id, ...d.data() })); mesclar(); publicarNomes(); loaded.cli = true; guardarRecolhidos(); aviso(""); live.className = "live"; live.querySelector("span").textContent = "Dados ao vivo"; render(); },
       err => { aviso("Erro ao ler os clientes: " + (err && err.message || "")); live.className = "live off"; live.querySelector("span").textContent = "Sem conexão"; });
     db.collection("pagamentos").onSnapshot(s => { pags = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
     db.collection("creditos").onSnapshot(s => { creds = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
