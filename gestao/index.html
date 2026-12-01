@@ -904,8 +904,8 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   function painelPedidos(){
     const lst = pedidosNovos(); if (!lst.length) return "";
     return `<section class="panel" style="margin-bottom:18px;border-color:color-mix(in srgb,var(--quin) 45%,var(--line))"><div class="ptitle" style="background:var(--quin-bg)"><h2>Pedidos novos pelo app <span class="count">${lst.length}</span></h2><span class="muted">Confira o Pix no banco: aceitar já marca como pago.</span></div>
-      <div class="rows">${lst.map(p => { const fr = Object.entries(p.f || {}).map(([d, l]) => `${DOW[d]}: ${l.join(", ")}`).join(" | ");
-        return `<div class="row"><div class="rline" style="align-items:flex-start"><span class="ini" aria-hidden="true">${esc((p.n || "?").slice(0,1).toUpperCase())}</span><div class="who" style="cursor:default"><strong>${esc(p.n)}${p.t ? ' <span class="badge off">TESTE</span>' : ""}</strong><small style="white-space:normal">${esc(p.c)} · ${esc(p.h)} · ${p.p} pães · ${(p.d || []).length === 5 ? "seg a sex" : (p.d || []).map(d => DOWC[d]).join(", ")}${fr ? " · " + esc(fr) : ""}</small><small style="white-space:normal">${esc(p.pl)} <b>${brl(p.v)}</b> (${br(p.ini)} a ${br(p.fim)}) · começa ${br(p.i)}</small><small>${clienteDoPedido(p) ? `<span class="badge">Já é cliente${norm(clienteDoPedido(p).nome) !== norm(p.n) ? ": " + esc(clienteDoPedido(p).nome) : ""}</span>` : `<span class="badge cred">Cliente novo</span>`}${escolhaPedido[p.id] ? ` <button class="b sm" type="button" data-pedc="${p.id}|">Não é este cliente</button>` : !clienteDoPedido(p) && parecidosDoPedido(p).length ? `<br><span class="badge off">Confira: pode já ser cliente</span> ${parecidosDoPedido(p).map(c => `<button class="b sm" type="button" data-pedc="${p.id}|${c.id}">É ${esc(c.nome)}${c.endereco ? " (" + esc(c.endereco) + ")" : ""}</button>`).join(" ")}` : ""}${pedidosAnteriores(p).length ? ` <span class="badge off">Refez o pedido: vale este, o anterior (${pedidosAnteriores(p).map(x => `${esc(x.pl)} ${brl(x.v)}`).join(", ")}) será descartado</span>` : ""}</small></div>
+      <div class="rows">${lst.map(p => { const fr = Object.entries(p.f || {}).map(([d, l]) => `${DOW[d]}: ${l.join(", ")}`).join(" | "), pen = pendDoPedido(p, clienteDoPedido(p));
+        return `<div class="row"><div class="rline" style="align-items:flex-start"><span class="ini" aria-hidden="true">${esc((p.n || "?").slice(0,1).toUpperCase())}</span><div class="who" style="cursor:default"><strong>${esc(p.n)}${p.t ? ' <span class="badge off">TESTE</span>' : ""}</strong><small style="white-space:normal">${esc(p.c)} · ${esc(p.h)} · ${p.p} pães · ${(p.d || []).length === 5 ? "seg a sex" : (p.d || []).map(d => DOWC[d]).join(", ")}${fr ? " · " + esc(fr) : ""}</small><small style="white-space:normal">${esc(p.pl)} <b>${brl(p.v)}</b> (${br(p.ini)} a ${br(p.fim)}) · começa ${br(p.i)}</small><small>${clienteDoPedido(p) ? `<span class="badge">Já é cliente${norm(clienteDoPedido(p).nome) !== norm(p.n) ? ": " + esc(clienteDoPedido(p).nome) : ""}</span>` : `<span class="badge cred">Cliente novo</span>`}${escolhaPedido[p.id] ? ` <button class="b sm" type="button" data-pedc="${p.id}|">Não é este cliente</button>` : !clienteDoPedido(p) && parecidosDoPedido(p).length ? `<br><span class="badge off">Confira: pode já ser cliente</span> ${parecidosDoPedido(p).map(c => `<button class="b sm" type="button" data-pedc="${p.id}|${c.id}">É ${esc(c.nome)}${c.endereco ? " (" + esc(c.endereco) + ")" : ""}</button>`).join(" ")}` : ""}${pedidosAnteriores(p).length ? ` <span class="badge off">Refez o pedido: vale este, o anterior (${pedidosAnteriores(p).map(x => `${esc(x.pl)} ${brl(x.v)}`).join(", ")}) será descartado</span>` : ""}</small>${pen && pen.valor ? `<small style="white-space:normal;color:var(--due)"><b>Ao aceitar, fica pendente ${brl(pen.valor)}</b> · ${esc(pen.txt)}</small>` : ""}</div>
           <div class="acts" style="flex-direction:column;align-items:stretch"><button class="b pri sm" type="button" data-ped="${p.id}">Pix caiu: aceitar e marcar pago</button><button class="b danger sm" type="button" data-pedx="${p.id}">Recusar</button></div></div></div>`; }).join("")}</div></section>`;
   }
   function vGeral(){
@@ -1398,7 +1398,7 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
     const p = pags.find(x => x.id === pid); if (!p || !db || ocupado) return;
     ocupado = true; render();
     try {
-      await db.doc("clientes/" + p.clienteId).update({ pagoAte: p.antes || "", ...(p.anterior ? { anterior: p.anterior } : {}) });
+      await db.doc("clientes/" + p.clienteId).update({ pagoAte: p.antes || "", ...(p.anterior ? { anterior: p.anterior } : p.pendNova ? { anterior: null } : {}) });
       for (const kid of p.creditoIds || []) if (creds.some(k => k.id === kid)) await db.doc("creditos/" + kid).update({ usadoEm: "" });
       await db.doc("pagamentos/" + pid).delete(); toast("Pagamento desfeito");
     } catch (e) { toast("Não desfez: " + (e && e.message || "tente de novo"), true); }
@@ -1638,6 +1638,23 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
   // Pagamento já gravado? Mesmo pedido do app, ou mesmo cliente + valor + data final
   const pagRepetido = (clienteId, valor, fim, pedidoId) => pags.find(p => (pedidoId && p.pedidoId === pedidoId) || (p.clienteId === clienteId && r2(Number(p.valor) || 0) === r2(Number(valor) || 0) && p.depois === fim));
   const JA = "Esse pagamento já foi registrado (pago até ";
+  // Dias que o cliente já recebeu e o pedido não cobrou (ficam fora do plano novo): viram pendência ao aceitar.
+  // Só para pedidos que informam "a" (quanto o app do cliente já somou de dias fora do plano).
+  function pendDoPedido(pd, c){
+    if (!c || pd.t || !pd.v || !pd.fim || typeof pd.a !== "number" || fechada(c)) return null;
+    let owed = anterior(c), txt = (c.anterior || {}).txt || "";
+    if (!owed && (c.pagoAte || c.inicio)) {
+      const agora = new Date(), entregue = agora.getHours() >= 6 ? HOJE : addDays(HOJE, -1), vesp = pd.i ? addDays(pd.i, -1) : entregue;
+      const ate = vesp > entregue ? vesp : entregue, dias = [];
+      let D = c.pagoAte ? addDays(c.pagoAte, 1) : c.inicio;
+      for (let i = 0; D <= ate && i < 120; i++, D = addDays(D, 1)) if (recebe(c, D) && !(D >= pd.i && D <= pd.fim && (pd.d || []).includes(parse(D).getDay()))) dias.push(D);
+      owed = dias.length * diaria(c);
+      txt = `entrega${dias.length > 1 ? "s" : ""} já recebida${dias.length > 1 ? "s" : ""}: ${dias.map(x => br(x).slice(0, 5)).join(", ")}`;
+    }
+    const falta = r2(owed - pd.a);
+    if (falta < 0.5) return { valor: 0, txt: "" };
+    return { valor: falta, txt: pd.a ? `${txt} (o pedido pagou ${brl(pd.a)})` : txt };
+  }
   // Aceitar o pedido = o Pix já foi conferido: atualiza o cliente e já registra o pagamento, tudo numa transação
   async function salvarPedido(pd, pedidoId){
     const alvo = clienteDoPedido(pd);
@@ -1667,7 +1684,8 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
       for (const k of ks0) { const s = await t.get("creditos/" + k.id); if (!s.exists || !(s.data() || {}).usadoEm) ks.push(k); }
       const usado = r2(ks.reduce((s, k) => s + (Number(k.valor) || 0), 0));
       const base = alvo || { id, pagoAte: "", suspenso: false };
-      const fim = comPag ? { pagoAte: pd.fim, ...(alvo && anterior(alvo) ? { anterior: null } : {}), ...(alvo ? fimSuspensao(alvo, pd.i || pd.ini) : {}) } : {};
+      const pen = comPag && alvo ? pendDoPedido(pd, alvo) : null;
+      const fim = comPag ? { pagoAte: pd.fim, ...(alvo && anterior(alvo) ? { anterior: null } : {}), ...(pen && pen.valor ? { anterior: pen } : {}), ...(alvo ? fimSuspensao(alvo, pd.i || pd.ini) : {}) } : {};
       const depois = { ...base, ...dados, ...fim, id };
       const ini = alvo && devido(alvo) ? (atrasoDias(alvo)[0] || pd.ini) : pd.ini || pd.i;
       dados.obs = comPag ? obsPagamento(depois, { clienteId: id, valor: pd.v, credito: usado, ini, fim: pd.fim, usados: ks.map(k => k.id) })
@@ -1676,7 +1694,7 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
       else t.set("clientes/" + id, { ...dados, pagoAte: "", suspenso: false, suspIni: "", volta: "", motivo: "", recolher: false, ...fim });
       if (comPag) {
         t.set("pagamentos/" + chave, { clienteId: id, nome: dados.nome, tipo: pd.pl || "semanal", valor: pd.v, credito: usado, creditoIds: ks.map(k => k.id), data: HOJE, semana: SEG, antes: alvo ? alvo.pagoAte || "" : "", depois: pd.fim, criadoEm: Date.now(), pedidoId: pedidoId || "",
-          ...(alvo && devido(alvo) ? { atraso: devido(alvo) } : {}), ...(alvo && anterior(alvo) ? { anterior: alvo.anterior } : {}) });
+          ...(alvo && devido(alvo) ? { atraso: devido(alvo) } : {}), ...(alvo && anterior(alvo) ? { anterior: alvo.anterior } : {}), ...(pen && pen.valor ? { pendNova: true } : {}) });
         for (const k of ks) t.update("creditos/" + k.id, { usadoEm: chave });
       }
       if (pedidoId) t.update("pedidos/" + pedidoId, { status: "aceito", clienteId: id, aceitoEm: Date.now() });

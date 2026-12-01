@@ -455,7 +455,9 @@ function calc(){
   const valorDoDia = w => r2((nf && !semFr(w) ? paes / nf : 0) + (CONFIG.diasFrios[w] ? (st.frios[w] || []).reduce((s, i) => s + (CONFIG.frios[i] || 0), 0) : 0) + extraDia(w));
   const feriadosDe = k => per[k].sem === 0 ? [] : Object.keys(CONFIG.feriados).filter(D => D >= iso(per[k].ini) && D <= iso(per[k].fim) && st.dias.includes(parse(D).getDay()));
   const cheio = {}, planos = {}, desc = {}, falta = {}, fer = {};
-  const antes = PENDENTES.filter(D => D < iso(per.inicio)), ant = { valor: r2(ANTERIOR.valor + antes.length * VALOR_PENDENTE), txt: [ANTERIOR.txt, antes.map(D => ddmm(parse(D))).join(", ")].filter(Boolean).join(" + ") };
+  // Dia que já foi entregue (a entrega sai até 6h15) e ficou fora dos dias escolhidos agora também é cobrado
+  const agora = new Date(), hojeD = iso(agora), jaRecebeu = D => D < hojeD || (D === hojeD && agora.getHours() >= 6);
+  const antes = PENDENTES.filter(D => D < iso(per.inicio) || (!PERIODO.length && jaRecebeu(D) && !st.dias.includes(parse(D).getDay()))), ant = { valor: r2(ANTERIOR.valor + antes.length * VALOR_PENDENTE), txt: [ANTERIOR.txt, antes.map(D => ddmm(parse(D))).join(", ")].filter(Boolean).join(" + ") };
   per.disp.forEach(k => {
     fer[k] = feriadosDe(k);
     cheio[k] = r2(semana * per[k].sem + avulso - fer[k].reduce((s, D) => s + valorDoDia(parse(D).getDay()), 0));
@@ -508,7 +510,7 @@ function render(){
   const seloDe = k => c.ok && c.desc[k] ? `<span class="selo">${brl(CONFIG.descontoMensal)} de desconto</span>` : c.ok && c.falta[k] ? `<span class="selo cinza">falta ${brl(c.falta[k])} p/ desconto</span>` : "";
   $("#planos").innerHTML = disp.map(k => `<button class="opt big" type="button" data-plano="${k}" aria-pressed="${st.plano === k}"><b>${c.ok ? NOMEPLANOC(c, k) : NOMEPLANO[k]} ${seloDe(k)}</b><small>${c.ok ? (c.desc[k] ? `<s>${brl(c.cheio[k])}</s> ` : "") + brl(c.planos[k]) + " · " + textoPlano(c, k) : "—"}</small></button>`).join("") + (PERIODO.length ? "" : `<p class="regra">Pagando até o fim do mês, pedidos de ${brl(CONFIG.minimoDesconto)} ou mais ganham ${brl(CONFIG.descontoMensal)} de desconto.${c.ok && c.per.restam === 2 ? ` Faltam só 2 semanas em ${c.per.mes}: o quinzenal fecha o mês.` : c.ok && c.per.restam === 1 ? ` Última semana de ${c.per.mes}: o mensal já inclui ${c.per.mesMensal} inteiro.` : ""}</p>`);
   $("#resumo").textContent = c.ok ? `${nFr() ? st.paes + " pães por dia" : "Só pães especiais"} · ${st.dias.length} dia${st.dias.length > 1 ? "s" : ""} por semana` : c.motivo;
-  $("#linhas").innerHTML = c.ok ? c.linhas.map(([t, v]) => `<div><span>${t}</span><b>${brl(v)}</b></div>`).join("") + `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Por semana</b></span><b>${brl(c.semana)}</b></div>` + (c.ant.valor ? `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Dias antes do início do plano</b>${c.ant.txt ? "<br>" + esc(c.ant.txt) : ""}<br><small>somado no plano abaixo</small></span><b>+ ${brl(c.ant.valor)}</b></div>` : "") + (CREDITO ? `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Seu crédito</b><br><small>descontado no plano abaixo</small></span><b>− ${brl(CREDITO)}</b></div>` : "") : "";
+  $("#linhas").innerHTML = c.ok ? c.linhas.map(([t, v]) => `<div><span>${t}</span><b>${brl(v)}</b></div>`).join("") + `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Por semana</b></span><b>${brl(c.semana)}</b></div>` + (c.ant.valor ? `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Dias já recebidos ou antes do plano</b>${c.ant.txt ? "<br>" + esc(c.ant.txt) : ""}<br><small>somado no plano abaixo</small></span><b>+ ${brl(c.ant.valor)}</b></div>` : "") + (CREDITO ? `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Seu crédito</b><br><small>descontado no plano abaixo</small></span><b>− ${brl(CREDITO)}</b></div>` : "") : "";
   $("#calcPlanos").innerHTML = disp.map(k => `<button class="plan${c.ok && (c.desc[k] || c.falta[k]) ? " mensal" : ""}" type="button" data-plano="${k}" aria-pressed="${st.plano === k}">${c.ok && c.desc[k] ? `<span class="selo flut">Aproveite: ${brl(CONFIG.descontoMensal)} de desconto</span>` : c.ok && c.falta[k] ? `<span class="selo flut cinza">Falta ${brl(c.falta[k])} para ganhar ${brl(CONFIG.descontoMensal)} de desconto</span>` : ""}<span>${c.ok ? NOMEPLANOC(c, k) : NOMEPLANO[k]}<small>${c.ok ? textoPlano(c, k) : ""}</small></span><b>${c.ok && c.desc[k] ? `<s>${brl(c.cheio[k])}</s>` : ""}${c.ok ? brl(c.planos[k]) : "—"}</b></button>`).join("");
   $("#aviso").hidden = c.ok; $("#aviso").textContent = c.ok ? "" : c.motivo;
   $("#avisoDias").hidden = st.dias.length >= MIN_DIAS; $("#avisoDias").textContent = `O mínimo é ${MIN_DIAS} dias por semana (você marcou ${st.dias.length}).`;
@@ -552,7 +554,7 @@ function textoPedido(c){
     fr.length ? `Frios: ${fr.join(" | ")}` : "Frios: não",
     extrasTexto().length ? `Pães especiais: ${extrasTexto().join(" | ")}` : "Pães especiais: não",
     `Plano: ${NOMEPLANO[st.plano]} – ${brl(c.planos[st.plano])} (${textoPlano(c, st.plano)})`,
-    c.ant.valor ? `Inclui ${brl(c.ant.valor)} dos dias antes do início do plano${c.ant.txt ? " (" + c.ant.txt + ")" : ""}` : null,
+    c.ant.valor ? `Inclui ${brl(c.ant.valor)} dos dias fora do plano novo${c.ant.txt ? " (" + c.ant.txt + ")" : ""}` : null,
     CREDITO ? `Crédito descontado: ${brl(CREDITO)}` : null,
     $("#inicio").value ? `Começar em: ${$("#inicio").value.split("-").reverse().join("/")}` : "",
     "", "Segue o comprovante do Pix.",
@@ -570,10 +572,15 @@ function codigoPedido(c){ return "PNC1." + btoa(unescape(encodeURIComponent(JSON
 // Grava o pedido no banco do Pão na Cesta (aparece em "Pedidos novos" no app de gestão)
 let ultimoEnviado = "";
 async function enviarAoBanco(c){
-  // as regras do banco só aceitam os campos de sempre: o atraso ("a") já está somado em "v" e vai só no código do WhatsApp
-  const { a, ...d } = dadosPedido(c), chave = JSON.stringify(d);
+  // "a" = quanto deste pedido é de dias fora do plano (já somado em "v"): a gestão usa para saber se faltou cobrar algum dia
+  const { a, ...d } = dadosPedido(c), chave = JSON.stringify([d, a]);
   if (chave === ultimoEnviado || !window.gravarPedido) return;
-  try { await window.gravarPedido({ ...d, status: "novo", criadoEm: Date.now() }); ultimoEnviado = chave; } catch (e) {}
+  const doc = { ...d, status: "novo", criadoEm: Date.now() };
+  try {
+    // se o banco recusar o campo "a", o pedido vai sem ele (nunca perder pedido)
+    try { await window.gravarPedido({ ...doc, a: Number(a) || 0 }); } catch (e) { await window.gravarPedido(doc); }
+    ultimoEnviado = chave;
+  } catch (e) {}
 }
 function toast(t){ document.querySelectorAll(".toast").forEach(x => x.remove()); const el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2600); }
 async function copiar(t, msg){ try { await navigator.clipboard.writeText(t); toast(msg); } catch (e) { const r = document.createRange(); r.selectNodeContents($("#pixCode")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Selecione e copie o código"); } }
