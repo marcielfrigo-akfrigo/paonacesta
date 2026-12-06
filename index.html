@@ -79,6 +79,7 @@ h1{font:400 38px/1.12 var(--display);margin:0 0 6px;letter-spacing:-.5px;text-wr
 .fields label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}
 .fields .wide{grid-column:1/-1}
 .fields .falta{margin:0;background:#fdecea;border:1px solid #e9b3ab;color:#9b2c1c!important;border-radius:9px;padding:10px 12px;font-size:14px;font-weight:600;line-height:1.4}
+.fields .jaPago{margin:0;background:#e8f4ec;border:1px solid #a9d3b7;color:#1e5a34;border-radius:9px;padding:10px 12px;font-size:14px;font-weight:600;line-height:1.4}
 .fields .falta .btn{display:block;margin-top:8px;text-align:center;background:#1e6b3d;color:#fff;border-radius:9px;padding:10px;text-decoration:none}
 .fields .erro{border-color:#c62828!important;box-shadow:0 0 0 2px #f3c1bb}
 .fields p.hint{margin:0}
@@ -236,6 +237,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:20px 0 0}
             <p class="hint wide" id="semCond" hidden>Seu condomínio não está na lista? <a id="waCond" href="#">Chame o Pão na Cesta no WhatsApp</a>.</p>
             <label class="wide" id="lbNomeSel" hidden>Seu nome<select id="nomeSel"><option value="" disabled selected>Escolha primeiro o condomínio</option></select></label>
             <label class="wide" id="lbNome">Nome<input id="nome" autocomplete="name" placeholder="Seu nome"></label>
+            <div class="jaPago wide" id="jaPago" hidden></div>
             <div class="falta wide" id="semNome" hidden>Seu nome ainda não está cadastrado neste condomínio, por isso não dá para pagar por este link. Chame o Pão na Cesta no WhatsApp para fazer o seu cadastro. <a class="btn" id="waNome" href="#">Chamar no WhatsApp</a></div>
             <label class="wide" id="lbCasa">Casa / rua<input id="casa" placeholder="Número da casa ou rua"></label>
             
@@ -640,16 +642,28 @@ function montarNomes(){
   const cond = $("#cond").value, nomes = ((NOMES.find(x => x.c === cond) || {}).n || []);
   $("#nomeSel").innerHTML = !cond ? `<option value="" disabled selected>Escolha primeiro o condomínio</option>`
     : `<option value="" disabled selected>Escolha o seu nome</option>` + nomes.map(n => `<option>${n.replace(/[&<>]/g, "")}</option>`).join("") + `<option value="${NAO_ESTA}">Meu nome não está na lista</option>`;
-  $("#nomeSel").disabled = !cond; $("#nome").value = ""; $("#semNome").hidden = true;
+  $("#nomeSel").disabled = !cond; $("#nome").value = ""; $("#semNome").hidden = true; $("#jaPago").hidden = true;
 }
 $("#cond").addEventListener("change", () => { $("#faltaCond").hidden = true; $("#cond").classList.remove("erro"); montarNomes(); });
+// quem escolhe o próprio nome e já está pago recebe o aviso com a data (só mostra se o pagamento ainda vale)
+function avisoPago(){
+  const el = $("#jaPago"), cond = $("#cond").value, nome = $("#nomeSel").value; el.hidden = true;
+  const x = NOMES && NOMES.find(y => y.c === cond), ate = x && x.v && x.v[nome];
+  if (!ate || !/^\d{4}-\d{2}-\d{2}$/.test(ate)) return;
+  const h = new Date(); const hoje = h.getFullYear() + "-" + String(h.getMonth() + 1).padStart(2, "0") + "-" + String(h.getDate()).padStart(2, "0");
+  if (ate < hoje) return;
+  const d = new Date(ate + "T12:00:00"), dia = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][d.getDay()];
+  el.textContent = "Você já está com o plano pago até " + dia + ", " + String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + ". Se renovar agora, o novo período começa depois dessa data.";
+  el.hidden = false;
+}
 $("#nomeSel").addEventListener("change", () => {
+  avisoPago();
   const v = $("#nomeSel").value, fora = v === NAO_ESTA;
   $("#nome").value = fora ? "" : v; $("#semNome").hidden = !fora;
   if (fora) $("#waNome").href = waLink(`Olá! Quero fazer meu cadastro no Pão na Cesta. Condomínio: ${$("#cond").value}. Meu nome: `);
 });
 // a lista chega do banco logo depois de abrir; se não chegar (sem internet), fica o nome digitado, como antes
-window.aoCarregarNomes = d => { NOMES = d && Array.isArray(d.lista) && d.lista.length ? d.lista.filter(x => x && x.c && Array.isArray(x.n)).map(x => ({ c: x.c.replace(/^Valencia/, "Valência"), n: x.n })) : null; montarConds(); montarNomes(); };
+window.aoCarregarNomes = d => { NOMES = d && Array.isArray(d.lista) && d.lista.length ? d.lista.filter(x => x && x.c && Array.isArray(x.n)).map(x => ({ c: x.c.replace(/^Valencia/, "Valência"), n: x.n, v: x.v && typeof x.v === "object" ? x.v : {} })) : null; montarConds(); montarNomes(); };
 montarConds(); montarNomes();
 // Link pessoal: ?n=Nome&c=Condomínio&h=Casa preenche os dados do cliente
 if (qp.get("n")) $("#nome").value = qp.get("n");

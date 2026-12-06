@@ -529,10 +529,11 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   let nomesPub = null, nomesT = null;
   function publicarNomes(){
     clearTimeout(nomesT); nomesT = setTimeout(async () => {
-      const m = {};
+      const m = {}, pg = {};
       clientes.filter(c => !c.cancelado && c.nome && c.condominio && !/^outro$/i.test(String(c.condominio).trim()) && !/duplicado|\(teste\)/i.test(c.nome))
-        .forEach(c => (m[c.condominio] = m[c.condominio] || []).push(c.nome.replace(/\s*\((cortesia|teste)\)/i, "").trim()));
-      const lista = Object.keys(m).sort((a, b) => a.localeCompare(b, "pt")).map(c => ({ c, n: m[c].sort((a, b) => a.localeCompare(b, "pt")) }));
+        .forEach(c => { const nm = c.nome.replace(/\s*\((cortesia|teste)\)/i, "").trim(); (m[c.condominio] = m[c.condominio] || []).push(nm); if (c.pagoAte) (pg[c.condominio] = pg[c.condominio] || {})[nm] = c.pagoAte; });
+      // v: até quando cada um já pagou (o app dos clientes avisa quem escolhe o próprio nome já pago)
+      const lista = Object.keys(m).sort((a, b) => a.localeCompare(b, "pt")).map(c => ({ c, n: m[c].sort((a, b) => a.localeCompare(b, "pt")), v: pg[c] || {} }));
       const j = JSON.stringify(lista); if (j === nomesPub || !lista.length) return;
       try { await db.doc("publico/nomes").set({ lista, em: Date.now() }); nomesPub = j; } catch (e) {}
     }, 3000);
