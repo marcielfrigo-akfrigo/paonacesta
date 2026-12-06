@@ -642,7 +642,7 @@ function montarNomes(){
   const cond = $("#cond").value, nomes = ((NOMES.find(x => x.c === cond) || {}).n || []);
   $("#nomeSel").innerHTML = !cond ? `<option value="" disabled selected>Escolha primeiro o condomínio</option>`
     : `<option value="" disabled selected>Escolha o seu nome</option>` + nomes.map(n => `<option>${n.replace(/[&<>]/g, "")}</option>`).join("") + `<option value="${NAO_ESTA}">Meu nome não está na lista</option>`;
-  $("#nomeSel").disabled = !cond; $("#nome").value = ""; $("#semNome").hidden = true; $("#jaPago").hidden = true;
+  $("#nomeSel").disabled = !cond; $("#nome").value = ""; $("#semNome").hidden = true; $("#jaPago").hidden = true; if (!qp.get("a")) { ANTERIOR.valor = 0; ANTERIOR.txt = ""; }
 }
 $("#cond").addEventListener("change", () => { $("#faltaCond").hidden = true; $("#cond").classList.remove("erro"); montarNomes(); });
 // quem escolhe o próprio nome e já está pago recebe o aviso com a data (só mostra se o pagamento ainda vale)
@@ -656,14 +656,21 @@ function avisoPago(){
   el.textContent = "Você já está com o plano pago até " + dia + ", " + String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + ". Se renovar agora, o novo período começa depois dessa data.";
   el.hidden = false;
 }
+// quem escolhe o próprio nome no link do grupo já leva o valor em aberto, igual ao link pessoal
+function aplicaDivida(){
+  const x = NOMES && NOMES.find(y => y.c === $("#cond").value), d = x && x.d && x.d[$("#nomeSel").value];
+  ANTERIOR.valor = d && Number(d[0]) > 0 ? Math.round(Number(d[0]) * 100) / 100 : 0;
+  ANTERIOR.txt = d && d[1] ? String(d[1]).slice(0, 80) : "";
+  if (typeof render === "function") render();
+}
 $("#nomeSel").addEventListener("change", () => {
-  avisoPago();
+  avisoPago(); if (LISTA) aplicaDivida();
   const v = $("#nomeSel").value, fora = v === NAO_ESTA;
   $("#nome").value = fora ? "" : v; $("#semNome").hidden = !fora;
   if (fora) $("#waNome").href = waLink(`Olá! Quero fazer meu cadastro no Pão na Cesta. Condomínio: ${$("#cond").value}. Meu nome: `);
 });
 // a lista chega do banco logo depois de abrir; se não chegar (sem internet), fica o nome digitado, como antes
-window.aoCarregarNomes = d => { NOMES = d && Array.isArray(d.lista) && d.lista.length ? d.lista.filter(x => x && x.c && Array.isArray(x.n)).map(x => ({ c: x.c.replace(/^Valencia/, "Valência"), n: x.n, v: x.v && typeof x.v === "object" ? x.v : {} })) : null; montarConds(); montarNomes(); };
+window.aoCarregarNomes = d => { NOMES = d && Array.isArray(d.lista) && d.lista.length ? d.lista.filter(x => x && x.c && Array.isArray(x.n)).map(x => ({ c: x.c.replace(/^Valencia/, "Valência"), n: x.n, v: x.v && typeof x.v === "object" ? x.v : {}, d: x.d && typeof x.d === "object" ? x.d : {} })) : null; montarConds(); montarNomes(); };
 montarConds(); montarNomes();
 // Link pessoal: ?n=Nome&c=Condomínio&h=Casa preenche os dados do cliente
 if (qp.get("n")) $("#nome").value = qp.get("n");
