@@ -580,7 +580,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   }
   function diaAnterior(D){ let d = parse(D); do d.setDate(d.getDate() - 1); while (d.getDay() === 0 || d.getDay() === 6 || FERIADOS[iso(d)]); return iso(d); }
   // Pães franceses do dia: dias em "semFrances" (ex.: só pão de batata) não levam francês
-  const paesDia = (c, D) => (Array.isArray(c.semFrances) && c.semFrances.includes(parse(D).getDay())) ? 0 : (c.paes || 0);
+  const paesDia = (c, D) => (Array.isArray(c.semFrances) && c.semFrances.includes(parse(D).getDay())) ? 0 : ((c.paesExtra || {})[D] || c.paes || 0);   // paesExtra: {"2026-12-07": 10} = quantidade só naquele dia
   function recebe(c, D){
     const w = parse(D).getDay(); if (w < 1 || w > 5 || FERIADOS[D]) return false;
     if (cancelou(c) || suspNaData(c, D)) return false;
