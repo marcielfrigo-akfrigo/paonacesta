@@ -8,15 +8,12 @@
 #login form{background:#fffefa;border:1px solid #e9e4d9;border-radius:14px;padding:28px 24px;width:min(380px,100%);display:grid;gap:12px;box-shadow:0 8px 24px rgba(59,42,29,.08)}
 #login img{width:170px;margin:0 auto 4px;display:block}#login h1{font:400 26px "Libre Caslon Display",Georgia,serif;margin:0;text-align:center}
 #login label{display:grid;gap:6px;font-size:13px;font-weight:600}#login input{border:1px solid #e9e4d9;border-radius:9px;padding:12px;font-size:16px;background:#f9f7f1}
-#login button{min-height:50px;border:0;border-radius:10px;background:#513624;color:#fff7e8;font-size:16px;font-weight:600}#loginErro{color:#b0503a;font-size:14px;margin:0}
-#importar{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 70px);z-index:400;background:#fff4c2;border:1px solid #e8d48a;border-radius:12px;padding:14px 16px;width:min(520px,calc(100vw - 32px));font-family:"DM Sans",system-ui,sans-serif;color:#3b2a1d;box-shadow:0 8px 24px rgba(0,0,0,.12)}
-#importar b{display:block;margin-bottom:4px}#importar input{margin-top:8px;max-width:100%}#importMsg{font-size:13px;margin:6px 0 0}</style>
+#login button{min-height:50px;border:0;border-radius:10px;background:#513624;color:#fff7e8;font-size:16px;font-weight:600}#loginErro{color:#b0503a;font-size:14px;margin:0}</style>
 </head><body>
 <div id="login"><form id="loginForm"><img src="../logo-pao-na-cesta.png" alt="Pão na Cesta"><h1>Entrar no app</h1>
 <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
 <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
 <p id="loginErro" hidden></p><button type="submit">Entrar</button></form></div>
-<div id="importar" hidden><b>Primeiro acesso: trazer os clientes do app antigo</b>Escolha o arquivo <i>dados-pao-na-cesta.json</i> que o Claude salvou na sua pasta Downloads.<br><input id="importArq" type="file" accept=".json,application/json"><p id="importMsg"></p></div>
 <script>window.__dbPronto = new Promise(r => window.__setDb = r);
 window.claude = { use: nome => nome === "db" ? window.__dbPronto : nome === "downloads" ? Promise.resolve({
   save: async ({ filename, data }) => {
@@ -1809,29 +1806,10 @@ onAuthStateChanged(auth, async u => {
   if (u) {
     tela.hidden = true;
     if (!liberado) { liberado = true; window.__setDb(db); }
-    try { const s = await getDocs(collection(fs, "clientes")); document.getElementById("importar").hidden = s.size > 0; } catch (e) {}
   }
   else { tela.hidden = false; }
 });
 
-// Importação única dos dados do app antigo (arquivo .json gerado pelo Claude)
-document.getElementById("importArq").addEventListener("change", async e => {
-  const f = e.target.files[0]; if (!f) return;
-  const msg = document.getElementById("importMsg");
-  try {
-    const dados = JSON.parse(await f.text());
-    const itens = [];
-    for (const [col, docs] of Object.entries(dados)) for (const [id, d] of Object.entries(docs)) itens.push([col, id, d]);
-    for (let i = 0; i < itens.length; i += 400) {
-      const b = writeBatch(fs);
-      itens.slice(i, i + 400).forEach(([col, id, d]) => b.set(doc(fs, col, id), d));
-      await b.commit();
-      msg.textContent = `Importando… ${Math.min(i + 400, itens.length)} de ${itens.length}`;
-    }
-    msg.textContent = `Pronto: ${itens.length} registros importados.`;
-    setTimeout(() => { document.getElementById("importar").hidden = true; }, 2500);
-  } catch (er) { msg.textContent = "Não consegui importar: " + (er && er.message || "arquivo inválido"); }
-});
 form.addEventListener("submit", async e => {
   e.preventDefault(); erro.hidden = true;
   const bt = form.querySelector("button"); bt.disabled = true;
