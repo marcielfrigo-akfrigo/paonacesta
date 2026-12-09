@@ -673,7 +673,23 @@ $("#nomeSel").addEventListener("change", () => {
   if (fora) $("#waNome").href = waLink(`Olá! Quero fazer meu cadastro no Pão na Cesta. Condomínio: ${$("#cond").value}. Meu nome: `);
 });
 // a lista chega do banco logo depois de abrir; se não chegar (sem internet), fica o nome digitado, como antes
-window.aoCarregarNomes = d => { NOMES = d && Array.isArray(d.lista) && d.lista.length ? d.lista.filter(x => x && x.c && Array.isArray(x.n)).map(x => ({ c: x.c.replace(/^Valencia/, "Valência"), n: x.n, v: x.v && typeof x.v === "object" ? x.v : {}, d: x.d && typeof x.d === "object" ? x.d : {} })) : null; montarConds(); montarNomes(); };
+window.aoCarregarNomes = d => { NOMES = d && Array.isArray(d.lista) && d.lista.length ? d.lista.filter(x => x && x.c && Array.isArray(x.n)).map(x => ({ c: x.c.replace(/^Valencia/, "Valência"), n: x.n, v: x.v && typeof x.v === "object" ? x.v : {}, d: x.d && typeof x.d === "object" ? x.d : {}, l: x.l && typeof x.l === "object" ? x.l : {} })) : null; if (linkAtual()) return; montarConds(); montarNomes(); };
+// Link pessoal antigo: troca sozinho pelos dados de agora (semana, crédito e valor em aberto), para nunca cobrar dia já pago.
+// A gestão publica o link atual de cada cliente; aqui só comparamos e, se mudou, abrimos o atual no lugar.
+function linkAtual(){
+  try {
+    if (!NOMES || !qp.get("n") || !qp.get("c") || !qp.get("p") || qp.get("per") || qp.get("cad")) return false;
+    const nz = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+    const x = NOMES.find(y => nz(y.c) === nz(qp.get("c"))); if (!x) return false;
+    const k = Object.keys(x.l).find(n => nz(n) === nz(qp.get("n"))); if (!k || !x.l[k]) return false;
+    const novo = new URLSearchParams(x.l[k]); ["n", "c", "h"].forEach(p => { if (qp.get(p)) novo.set(p, qp.get(p)); });
+    const canon = u => { const a = [...u.entries()].filter(([p]) => p !== "z"); a.sort((p, q) => p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : 0); return JSON.stringify(a); };
+    if (canon(novo) === canon(qp)) return false;
+    let n = 0; try { n = Number(sessionStorage.getItem("pnc-link-atual")) || 0; sessionStorage.setItem("pnc-link-atual", String(n + 1)); } catch (e) {}
+    if (n >= 3) return false;   // trava contra ficar recarregando
+    novo.set("z", "1"); location.replace(location.pathname + "?" + novo.toString()); return true;
+  } catch (e) { return false; }
+}
 montarConds(); montarNomes();
 // Link pessoal: ?n=Nome&c=Condomínio&h=Casa preenche os dados do cliente
 if (qp.get("n")) $("#nome").value = qp.get("n");

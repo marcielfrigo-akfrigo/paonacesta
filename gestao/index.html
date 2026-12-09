@@ -526,11 +526,15 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   let nomesPub = null, nomesT = null;
   function publicarNomes(){
     clearTimeout(nomesT); nomesT = setTimeout(async () => {
-      const m = {}, pg = {}, dv = {};
+      // espera tudo chegar do banco: o valor em aberto e o link de cada cliente dependem de pagamentos, créditos e pedidos
+      if (!loaded.cli || !loaded.cfg || !loaded.pag || !loaded.cre || !loaded.ped) return;
+      const m = {}, pg = {}, dv = {}, lk = {};
       clientes.filter(c => !c.cancelado && c.nome && c.condominio && !/^outro$/i.test(String(c.condominio).trim()) && !/duplicado|\(teste\)/i.test(c.nome))
-        .forEach(c => { const nm = c.nome.replace(/\s*\((cortesia|teste)\)/i, "").trim(); (m[c.condominio] = m[c.condominio] || []).push(nm); if (c.pagoAte) (pg[c.condominio] = pg[c.condominio] || {})[nm] = c.pagoAte; let d = null; try { d = devidoNoLink(c); } catch (e) {} if (d && d.valor > 0) (dv[c.condominio] = dv[c.condominio] || {})[nm] = [d.valor, d.txt || ""]; });
+        .forEach(c => { const nm = c.nome.replace(/\s*\((cortesia|teste)\)/i, "").trim(); (m[c.condominio] = m[c.condominio] || []).push(nm); if (c.pagoAte) (pg[c.condominio] = pg[c.condominio] || {})[nm] = c.pagoAte; let d = null; try { d = devidoNoLink(c); } catch (e) {} if (d && d.valor > 0) (dv[c.condominio] = dv[c.condominio] || {})[nm] = [d.valor, d.txt || ""];
+          // l: o link pessoal de AGORA (sem nome, condomínio e endereço). Quem abre um link antigo é levado para este, para nunca cobrar dia já pago
+          try { const u = new URL(linkCliente(c)); ["n", "c", "h"].forEach(k => u.searchParams.delete(k)); (lk[c.condominio] = lk[c.condominio] || {})[nm] = u.searchParams.toString(); } catch (e) {} });
       // v: até quando cada um já pagou (o app dos clientes avisa quem escolhe o próprio nome já pago); d: valor em aberto [valor, texto], que já entra no pedido de quem escolhe o próprio nome
-      const lista = Object.keys(m).sort((a, b) => a.localeCompare(b, "pt")).map(c => ({ c, n: m[c].sort((a, b) => a.localeCompare(b, "pt")), v: pg[c] || {}, d: dv[c] || {} }));
+      const lista = Object.keys(m).sort((a, b) => a.localeCompare(b, "pt")).map(c => ({ c, n: m[c].sort((a, b) => a.localeCompare(b, "pt")), v: pg[c] || {}, d: dv[c] || {}, l: lk[c] || {} }));
       const j = JSON.stringify(lista); if (j === nomesPub || !lista.length) return;
       try { await db.doc("publico/nomes").set({ lista, em: Date.now() }); nomesPub = j; } catch (e) {}
     }, 3000);
@@ -1749,13 +1753,14 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
     db = window.claude && window.claude.use ? await window.claude.use("db") : null;
     const live = $("#live");
     if (!db) { aviso("Não foi possível abrir os dados. Entre na sua conta do Claude e abra a página de novo."); live.querySelector("span").textContent = "Sem conexão"; return; }
-    db.doc("config/app").onSnapshot(s => { cfg = (s.exists && s.data()) || cfg; if (s.exists) loaded.cfg = true; mesclar(); render(); }, () => {});
-    db.collection("clientes").onSnapshot(s => { raw = s.docs.map(d => ({ id: d.id, ...d.data() })); mesclar(); publicarNomes(); loaded.cli = true; guardarRecolhidos(); aviso(""); live.className = "live"; live.querySelector("span").textContent = "Dados ao vivo"; render(); },
+    db.doc("config/app").onSnapshot(s => { cfg = (s.exists && s.data()) || cfg; if (s.exists) loaded.cfg = true; mesclar(); publicarNomes(); render(); }, () => {});
+    db.collection("clientes").onSnapshot(s => { raw = s.docs.map(d => ({ id: d.id, ...d.data() })); mesclar(); loaded.cli = true; publicarNomes(); guardarRecolhidos(); aviso(""); live.className = "live"; live.querySelector("span").textContent = "Dados ao vivo"; render(); },
       err => { aviso("Erro ao ler os clientes: " + (err && err.message || "")); live.className = "live off"; live.querySelector("span").textContent = "Sem conexão"; });
-    db.collection("pagamentos").onSnapshot(s => { pags = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
-    db.collection("creditos").onSnapshot(s => { creds = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
-    db.collection("pedidos").onSnapshot(s => { pedidos = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
+    db.collection("pagamentos").onSnapshot(s => { pags = s.docs.map(d => ({ id: d.id, ...d.data() })); loaded.pag = true; publicarNomes(); render(); }, () => {});
+    db.collection("creditos").onSnapshot(s => { creds = s.docs.map(d => ({ id: d.id, ...d.data() })); loaded.cre = true; publicarNomes(); render(); }, () => {});
+    db.collection("pedidos").onSnapshot(s => { pedidos = s.docs.map(d => ({ id: d.id, ...d.data() })); loaded.ped = true; publicarNomes(); render(); }, () => {});
     db.collection("rotas").onSnapshot(s => { rotasDocs = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); loaded.rotas = true; guardarLocais(); guardarRecolhidos(); render(); }, () => {});
+    setInterval(() => { const n = new Date(); n.setHours(0,0,0,0); if (iso(n) !== HOJE && !document.querySelector("dialog[open]") && !editId && !ocupado) location.reload(); }, 300000);
     db.collection("prospeccao").onSnapshot(s => { prosp = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
   })();
 })();
