@@ -738,7 +738,8 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   }
   function agendarRotas(){ clearTimeout(pubTimer); pubTimer = setTimeout(() => { publicarRotas(); publicarQuadro(); }, 1500); }
   async function publicarRotas(){
-    if (!db || !loaded.cli || !loaded.rotas) return;
+    // Só publica depois que a configuração chegou do banco: sem isso, uma abertura com a internet lenta criava links novos e os entregadores ficavam marcando no link antigo
+    if (!db || !loaded.cli || !loaded.rotas || !loaded.cfg) return;
     const cod = Object.assign({}, cfg.rotaCod || {});
     const faltam = ENT.filter(e => e !== "Marciel" && !cod[e]);
     if (faltam.length) { faltam.forEach(e => cod[e] = codigoNovo()); try { await db.doc("config/app").update({ rotaCod: cod }); } catch (err) {} return; }   // a gravação volta pelo onSnapshot e publica
@@ -765,7 +766,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     return { cols, esp: its.filter(ehEspP), fri: its.filter(i => !ehEspP(i)) };
   }
   async function publicarQuadro(){
-    if (!db || !loaded.cli) return;
+    if (!db || !loaded.cli || !loaded.cfg) return;
     let cod = cfg.quadroCod;
     if (!cod) { cod = codigoNovo() + codigoNovo(); try { await db.doc("config/app").update({ quadroCod: cod }); } catch (err) {} return; }   // a gravação volta pelo onSnapshot e publica
     const dias = []; let D = HOJE; while (dias.length < 5) { if (ehEntrega(D)) dias.push(D); D = addDays(D, 1); }
@@ -1748,7 +1749,7 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
     db = window.claude && window.claude.use ? await window.claude.use("db") : null;
     const live = $("#live");
     if (!db) { aviso("Não foi possível abrir os dados. Entre na sua conta do Claude e abra a página de novo."); live.querySelector("span").textContent = "Sem conexão"; return; }
-    db.doc("config/app").onSnapshot(s => { cfg = (s.exists && s.data()) || cfg; mesclar(); render(); }, () => {});
+    db.doc("config/app").onSnapshot(s => { cfg = (s.exists && s.data()) || cfg; if (s.exists) loaded.cfg = true; mesclar(); render(); }, () => {});
     db.collection("clientes").onSnapshot(s => { raw = s.docs.map(d => ({ id: d.id, ...d.data() })); mesclar(); publicarNomes(); loaded.cli = true; guardarRecolhidos(); aviso(""); live.className = "live"; live.querySelector("span").textContent = "Dados ao vivo"; render(); },
       err => { aviso("Erro ao ler os clientes: " + (err && err.message || "")); live.className = "live off"; live.querySelector("span").textContent = "Sem conexão"; });
     db.collection("pagamentos").onSnapshot(s => { pags = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
