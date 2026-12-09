@@ -1273,6 +1273,7 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
     if (f) q.set("f", f);
     if (CONDS_PREDIO.includes(c.condominio)) q.set("predio", "1");
     if (c.valor > 0) q.set("v", String(c.valor));
+    if (c.semSoSemana) q.set("ss", "1");   // sem a opção "só esta semana" no link (combinado à mão)
     // Quem nunca pagou começa na próxima entrega e paga só os dias que faltam; quem já é cliente segue da segunda da semana cobrada
     if (novaNoLink(c)) {
       q.set("novo", "1");

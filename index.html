@@ -369,6 +369,7 @@ function proximaSegunda(){ const h = new Date(); h.setHours(0, 0, 0, 0); return 
 // Primeiro dia que dá para receber: o próximo dia útil, a qualquer hora (não há mais corte das 21h)
 // Link pessoal de cliente nova (?novo=1): nunca recebeu, então começa na próxima entrega e paga só os dias que faltam
 const NOVA = qp.get("novo") === "1";
+const SEM_SO_SEMANA = qp.get("ss") === "1";   // combinado com o Marciel: este cliente não vê a opção "só esta semana"
 // Período combinado no link (?per=AAAA-MM-DD_AAAA-MM-DD,AAAA-MM-DD_AAAA-MM-DD): o cliente paga de uma vez só esses intervalos (ex.: dezembro até o dia 23 + a segunda quinzena de janeiro)
 const PERIODO = (qp.get("per") || "").split(",").map(x => x.split("_")).filter(x => x.length === 2 && x.every(D => /^\d{4}-\d{2}-\d{2}$/.test(D)) && x[0] <= x[1]).sort((a, b) => a[0] < b[0] ? -1 : 1);
 function diasDoPeriodo(){ const l = []; PERIODO.forEach(([a, b]) => { for (let d = parse(a); iso(d) <= b; d = mais(d, 1)) if (d.getDay() >= 1 && d.getDay() <= 5 && st.dias.includes(d.getDay()) && !CONFIG.feriados[iso(d)]) l.push(d); }); return l; }
@@ -415,7 +416,7 @@ function periodos(){
   const per = { inicio, avulsos, restam: r, mes: MESES[mesDaSemana(ini)], fimMes: mais(fim, 4), semanal: plano(1) };
   per.disp = ["semanal"];
   // começa no meio da semana: dá para pagar só os dias que faltam até sexta
-  if (avulsos.length) { per.semana = { ini: inicio, fim: mais(ini, -3), sem: 0, fechaMes: false }; per.disp.unshift("semana"); }
+  if (avulsos.length && !SEM_SO_SEMANA) { per.semana = { ini: inicio, fim: mais(ini, -3), sem: 0, fechaMes: false }; per.disp.unshift("semana"); }
   if (r >= 2) { per.quinzenal = plano(2); per.disp.push("quinzenal"); }
   else { per.quinzenal = { ...plano(2), fechaMes: false }; per.disp.push("quinzenal"); }
   if (r >= 3) { per.mensal = plano(r); per.disp.push("mensal"); }
