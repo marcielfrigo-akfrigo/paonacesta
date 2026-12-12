@@ -1271,6 +1271,14 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
     }).filter(Boolean).join(";");
     const q = new URLSearchParams({ n: c.nome.replace(/\s*\((cortesia|teste)\)/i, ""), c: c.condominio.replace(/^Valencia/, "Valência"), h: c.endereco || "", p: String(c.paes || 5), d: (Array.isArray(c.dias) && c.dias.length ? c.dias : [1,2,3,4,5]).join(","), pl: c.plano || "semanal" });
     if (f) q.set("f", f);
+    // pães especiais de cada dia (seg a sex): vão marcados no link, porque o valor combinado (v) já inclui eles
+    const CH_ESP = { "Pão de batata": "batata", "Pão caseirinho": "caseirinho", "Vitaminado": "vitaminado", "Chocotone": "chocotone" };
+    const ex = Object.entries({ 1: "seg", 2: "ter", 3: "qua", 4: "qui", 5: "sex" }).map(([d, nome]) => {
+      const itens = c.frios ? friosItens(c.frios.split("|").filter(sg => sg.includes(":") && norm(sg.split(":")[0]).includes(nome)).map(sg => sg.split(":").slice(1).join(":")).join(" e ")) : [];
+      const l = itens.map(i => { const m = i.match(/^(.*?)(?: \((\d+)\))?$/), k = CH_ESP[m[1]]; return k ? k + "." + (m[2] || (k === "vitaminado" ? 9 : k === "chocotone" ? 1 : 2)) : ""; }).filter(Boolean);
+      return l.length ? d + ":" + l.join(",") : "";
+    }).filter(Boolean).join(";");
+    if (ex) q.set("e", ex);
     if (CONDS_PREDIO.includes(c.condominio)) q.set("predio", "1");
     if (c.valor > 0) q.set("v", String(c.valor));
     if (c.semSoSemana) q.set("ss", "1");   // sem a opção "só esta semana" no link (combinado à mão)

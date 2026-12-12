@@ -354,7 +354,7 @@ const PENDENTES = (qp.get("pd") || "").split(",").filter(D => /^\d{4}-\d{2}-\d{2
 const CREDITO = Math.max(0, Number(qp.get("k")) || 0);
 // Valor da semana combinado com o cliente (?v=120): vale enquanto ele mantém os mesmos pães, dias e frios do link
 let COMBINADO = null;
-const cfgAtual = () => JSON.stringify([st.paes, Object.keys(st.semF || {}).filter(d => st.semF[d]).sort(), [...st.dias].sort(), Object.keys(st.frios).sort().map(k => [k, [...st.frios[k]].sort()]).filter(([, l]) => l.length)]);
+const cfgAtual = () => JSON.stringify([st.paes, Object.keys(st.semF || {}).filter(d => st.semF[d]).sort(), [...st.dias].sort(), Object.keys(st.frios).sort().map(k => [k, [...st.frios[k]].sort()]).filter(([, l]) => l.length), [...st.dias].sort().map(d => [d, EXTRAS.flatMap(e => { const j = (st.extras[d] || {})[e.k]; return j != null && e.ops[j] ? [e.k + j] : []; })]).filter(([, l]) => l.length)]);   // pães especiais também contam: mudou o especial, vale a tabela e não o valor combinado
 
 const semanaPaes = (q, nd) => { const cheia = CONFIG.precoFixo[q] ?? q * CONFIG.precoPaoDia * 5; return Math.round(cheia / 5 * nd * 100) / 100; };
 // Datas: cada semana (seg a sex) pertence ao mês da sua quinta-feira. Ex.: out/2026 = 28/09 a 30/10 (5 semanas)
@@ -703,6 +703,9 @@ if (qp.get("p")) {
   const d = (qp.get("d") || "").split(",").map(Number).filter(x => x >= 1 && x <= 5); st.dias = d.length ? d : [1,2,3,4,5];
   st.frios = {}; (qp.get("f") || "").split(";").forEach(par => { const [dia, itens] = par.split(":"); if (CONFIG.diasFrios[dia] && itens) st.frios[dia] = itens.split(",").filter(i => i in CONFIG.frios); });
   if (["semanal","quinzenal","mensal"].includes(qp.get("pl"))) st.plano = qp.get("pl");
+  // pães especiais do cadastro (e=5:batata.4;3:caseirinho.2): vêm marcados, senão o valor combinado já os inclui e marcar não muda nada
+  st.extras = {}; (qp.get("e") || "").split(";").forEach(par => { const [dia, itens] = par.split(":"); if (!(Number(dia) >= 1 && Number(dia) <= 5) || !itens) return;
+    itens.split(",").forEach(it => { const [k, q] = it.split("."), e = EXTRAS.find(x => x.k === k), j = e ? e.ops.findIndex(o => o.q === Number(q)) : -1; if (j >= 0 && noDia(e, dia)) (st.extras[dia] = st.extras[dia] || {})[k] = j; }); });
   if (Number(qp.get("v")) > 0) COMBINADO = { v: Number(qp.get("v")), cfg: cfgAtual() };
   st.dias = PERIODO.length ? (d.length ? d : [1,2,3,4,5]) : [];   // período combinado: os dias já vêm marcados, é só conferir e pagar
   if (qp.get("n")) { const b = document.createElement("div"); b.className = "boasvindas"; b.innerHTML = `<b></b><span>${PERIODO.length ? "Seu pedido já vem pronto para o período combinado: " + textoPeriodoCombinado() + ". É só conferir e fazer o Pix." : `Seu pedido já vem com ${NOVA ? "o que combinamos" : "os pães e frios de hoje"}. Marque os dias em que quer receber, confira e faça o Pix.`}</span>`; b.querySelector("b").textContent = `Olá, ${qp.get("n").split(" ")[0]}!`; $("#tela-pedido").prepend(b); }
