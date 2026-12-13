@@ -567,6 +567,15 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     return n * diaria(c);
   }
   const status = c => cancelou(c) ? "fim" : fechada(c) ? "due" : suspAgora(c) ? "off" : pago(c) ? "ok" : emCortesia(c) ? "cort" : "due";
+  // Devendo e sem receber: ficou devendo entrega já feita e não recebe a próxima (suspenso, cancelado ou barrado por não pagar)
+  const liquidoDevido = c => r2(Math.max(0, devido(c) - credDe(c.id)));
+  function devendoParado(c){
+    if (!(liquidoDevido(c) > 0)) return false;
+    if (cancelou(c) || fechada(c) || suspAgora(c)) return true;
+    const D = proxEntrega();
+    if ((c.pagoAte || "") >= D || D < "2026-12-14") return false;
+    return pags.some(p => p.clienteId === c.id) || semanaSemPagar(c, D);
+  }
   const credAberto = id => creds.filter(k => k.clienteId === id && !k.usadoEm);
   const credDe = id => credAberto(id).reduce((s, k) => s + (Number(k.valor) || 0), 0);
   const devendo = () => clientes.filter(c => status(c) === "due");
@@ -591,13 +600,21 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   function diaAnterior(D){ let d = parse(D); do d.setDate(d.getDate() - 1); while (d.getDay() === 0 || d.getDay() === 6 || FERIADOS[iso(d)]); return iso(d); }
   // Pães franceses do dia: dias em "semFrances" (ex.: só pão de batata) não levam francês
   const paesDia = (c, D) => (Array.isArray(c.semFrances) && c.semFrances.includes(parse(D).getDay())) ? 0 : ((c.paesExtra || {})[D] || c.paes || 0);   // paesExtra: {"2026-12-07": 10} = quantidade só naquele dia
+  // Cliente nova que nunca pagou: ficou uma semana sem pagar, na semana seguinte não recebe (ordem do Marciel, 13/12/2026)
+  function semanaSemPagar(c, D){
+    if (D < "2026-12-14" || pags.some(p => p.clienteId === c.id)) return false;
+    let P = c.pagoAte ? addDays(c.pagoAte, 1) : c.inicio; if (!P) return false;
+    while (parse(P).getDay() % 6 === 0 || FERIADOS[P]) P = addDays(P, 1);
+    return D > sextaDe(P);
+  }
   function recebe(c, D){
     const w = parse(D).getDay(); if (w < 1 || w > 5 || FERIADOS[D]) return false;
     if (cancelou(c) || suspNaData(c, D)) return false;
     if (c.inicio && D < c.inicio) return false;
-    // Até o fim de 2026 (ordem do Marciel, 13/12/2026): quem não pagou fica sem pão até pagar. Vale a partir da véspera do dia.
+    // Para sempre (ordem do Marciel, 13/12/2026): quem não pagou fica sem pão até pagar. Vale a partir da véspera do dia.
     // Quem nunca pagou (cliente novo depois da cortesia) continua recebendo: a regra da cortesia não muda.
-    if (D >= "2026-12-14" && D <= "2026-12-31" && (c.pagoAte || "") < D && iso(hoje) >= addDays(D, -1) && pags.some(p => p.clienteId === c.id)) return false;
+    if (D >= "2026-12-14" && (c.pagoAte || "") < D && iso(hoje) >= addDays(D, -1) && pags.some(p => p.clienteId === c.id)) return false;
+    if (semanaSemPagar(c, D)) return false;
     if (Array.isArray(c.dias) && c.dias.length && !c.dias.includes(w) && !(c.maisDias || []).includes(D)) return false;   // maisDias: dia avulso trocado (ex.: quinta vira sexta nesta semana)
     if ((c.fora || []).includes(D)) return false;
     return paesDia(c, D) > 0 || ((c.paes || 0) > 0 && friosDe(c, D).length > 0);
@@ -931,6 +948,12 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
         return `<div class="row"><div class="rline" style="align-items:flex-start"><span class="ini" aria-hidden="true">${esc((p.n || "?").slice(0,1).toUpperCase())}</span><div class="who" style="cursor:default"><strong>${esc(p.n)}${p.t ? ' <span class="badge off">TESTE</span>' : ""}</strong><small style="white-space:normal">${esc(p.c)} · ${esc(p.h)} · ${p.p} pães · ${(p.d || []).length === 5 ? "seg a sex" : (p.d || []).map(d => DOWC[d]).join(", ")}${fr ? " · " + esc(fr) : ""}</small><small style="white-space:normal">${esc(p.pl)} <b>${brl(p.v)}</b> (${br(p.ini)} a ${br(p.fim)}) · começa ${br(p.i)}</small><small>${clienteDoPedido(p) ? `<span class="badge">Já é cliente${norm(clienteDoPedido(p).nome) !== norm(p.n) ? ": " + esc(clienteDoPedido(p).nome) : ""}</span>` : `<span class="badge cred">Cliente novo</span>`}${escolhaPedido[p.id] ? ` <button class="b sm" type="button" data-pedc="${p.id}|">Não é este cliente</button>` : !clienteDoPedido(p) && parecidosDoPedido(p).length ? `<br><span class="badge off">Confira: pode já ser cliente</span> ${parecidosDoPedido(p).map(c => `<button class="b sm" type="button" data-pedc="${p.id}|${c.id}">É ${esc(c.nome)}${c.endereco ? " (" + esc(c.endereco) + ")" : ""}</button>`).join(" ")}` : ""}${pedidosAnteriores(p).length ? ` <span class="badge off">Refez o pedido: vale este, o anterior (${pedidosAnteriores(p).map(x => `${esc(x.pl)} ${brl(x.v)}`).join(", ")}) será descartado</span>` : ""}</small>${pen && pen.valor ? `<small style="white-space:normal;color:var(--due)"><b>Ao aceitar, fica pendente ${brl(pen.valor)}</b> · ${esc(pen.txt)}</small>` : ""}</div>
           <div class="acts" style="flex-direction:column;align-items:stretch"><button class="b pri sm" type="button" data-ped="${p.id}">Pix caiu: aceitar e marcar pago</button><button class="b danger sm" type="button" data-pedx="${p.id}">Recusar</button></div></div></div>`; }).join("")}</div></section>`;
   }
+  function painelDevendoParado(){
+    const lst = clientes.filter(devendoParado).sort((a, b) => a.condominio.localeCompare(b.condominio) || a.nome.localeCompare(b.nome));
+    const tot = lst.reduce((s, c) => s + liquidoDevido(c), 0);
+    return `<section class="panel" style="margin-bottom:18px;border-color:var(--due)"><div class="ptitle" style="background:color-mix(in srgb,var(--due) 10%,transparent)"><h2>Devendo e sem receber <span class="count">${lst.length}</span></h2><span class="muted">${lst.length ? `${brl(tot)} em aberto. Pegaram pão, não pagaram e a entrega parou.` : ""}</span></div>
+      ${lst.length ? `<div class="rows">${lst.map(c => linha(c, true) + `<div class="note" style="margin:0 16px 10px">Devendo: ${esc(textoDevido(c))}</div>`).join("")}</div>` : `<div class="empty">${ic("basket")}<h3>Ninguém devendo.</h3></div>`}</section>`;
+  }
   function vGeral(){
     const D = proxEntrega(), M = montar(D), dev = devendo();
     const ativos = clientes.filter(c => ["ok","due","cort"].includes(status(c)) && (c.paes || 0) > 0).length;
@@ -951,6 +974,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
         <p style="margin-top:16px"><button class="b ghost" type="button" data-go="entregas" style="padding:0;border-bottom:1px solid var(--gold);border-radius:0;min-height:30px">Ver entregas ${ic("arrow")}</button></p></div>
         <div class="wbrand"><img class="logo" src="" data-logo="pnc" alt="Pão na Cesta" width="375" height="270"><div class="partner"><img src="" data-logo="chantilly" alt="Chantilly Fábrica de Delícias" width="290" height="290"><span>Em parceria com<b>Chantilly</b><small>Fábrica de Delícias</small></span></div></div></section>
       <section class="stats">${stats.map(s => `<button type="button" class="stat${s.alert ? " alert" : ""}" data-go="${s.go}"${s.f ? ` data-f="${s.f}"` : ""}><div><span>${s.t}</span>${ic(s.i)}</div><strong>${s.v}</strong><small>${s.s}</small></button>`).join("")}</section>
+      ${painelDevendoParado()}
       ${painelPedidos()}
       ${suspensoPago().length ? `<section class="panel" style="margin-bottom:18px;border-color:var(--due)"><div class="ptitle"><h2>Suspenso, mas já pagou <span class="count">${suspensoPago().length}</span></h2><span class="muted">Pagaram para receber e o cadastro continua suspenso. Abra e tire a suspensão em Editar.</span></div><div class="rows">${suspensoPago().map(c => linha(c, true)).join("")}</div></section>` : ""}
       <section class="grid2">
@@ -979,8 +1003,11 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     else if (st === "ok") badges = `<span class="badge ${c.plano}">${nomePlano} · até ${br(c.pagoAte)}</span>`;
     else if (st === "cort") badges = `<span class="badge off">Cortesia · ${br(c.pagoAte)}</span>`;
     else badges = `<span class="badge due">Falta pagar</span>`;
+    const parado = devendoParado(c);
+    if (parado && st !== "due") badges += `<span class="badge due">Falta pagar</span>`;
+    if (parado) badges += `<span class="badge due">Deve ${brl(liquidoDevido(c))}</span>`;
     if (cr > 0) badges += `<span class="badge cred">Crédito ${brl(cr)}</span>`;
-    const travado = st !== "due" && st !== "cort";
+    const travado = st !== "due" && st !== "cort" && !parado;
     const btn = travado ? `<span class="lock" title="Já pago ou suspenso">${ic("lock")}</span>` : `<button class="b pri sm pay" type="button" data-a="abrir" data-id="${c.id}">Pagar</button>`;
     const hs = pags.filter(p => p.clienteId === c.id).sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
     let more = "";
