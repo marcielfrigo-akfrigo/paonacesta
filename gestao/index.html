@@ -597,6 +597,11 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     for (let x = c.inicio; x < D; x = addDays(x, 1)) if (recebe(semPausa, x)) return false;
     return true;
   }
+  // Cortesia vale só no dia: a etiqueta some depois do dia grátis (pagoAte) ou quando há pagamento lançado
+  function ehCortesia(c, D){
+    if (!/cortesia/i.test(c.nome + " " + (c.obs || ""))) return false;
+    return D <= (c.pagoAte || c.inicio || "") && !pags.some(p => p.clienteId === c.id);
+  }
   // Frios do dia: os fixos da semana ("seg: ... | qua: ...") mais os avulsos de uma data (friosExtra: {"2026-10-22": "mortadela"})
   function friosItens(txt){
     const out = [];
@@ -1149,7 +1154,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
         if (c.condominio !== condAtual) { condAtual = c.condominio; rows += `<tr class="condh"><td colspan="3"><span>${esc(condAtual)}</span>${cod ? ` <button class="mini" type="button" data-org="${esc(condAtual)}" title="Arrumar o local das casas e a ordem de entrega">Mapa e ordem</button>` : ""}</td></tr>`; }
         i++;
         if (rec) { rows += `<tr class="recl"><td class="rn">${String(i).padStart(2, "0")}</td><td><b>${esc(c.nome)}</b>${c.lat ? "" : ` <span class="muted">· sem local</span>`}${c.endereco ? `<br><span class="muted">${esc(c.endereco)}</span>` : ""}<br><span class="buscaG">🧺 BUSCAR A CESTA</span><br><span class="muted">não entregar pão</span></td><td class="r"><span class="qt recq">buscar cesta</span></td></tr>`; return; }
-        const tags = (/cortesia/i.test(c.nome + " " + (c.obs || "")) ? `<span class="tag cort">CORTESIA</span>` : "");
+        const tags = (ehCortesia(c, D) ? `<span class="tag cort">CORTESIA</span>` : "");
         const jaCred = creds.some(k => k.clienteId === c.id && k.dataEntrega === D);
         rows += `<tr><td class="rn">${String(i).padStart(2, "0")}</td><td>${ok[c.id] ? `<span class="badge cred">✓ Entregue ${new Date(ok[c.id]).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span> ` : ""}${ehNova(c, D) ? `<span class="marca">${esc(c.nome.replace(/\s*\(cortesia\)/i, ""))}</span>` : `<b>${esc(c.nome.replace(/\s*\(cortesia\)/i, ""))}</b>`}${tags}${c.lat ? "" : ` <span class="muted" title="O entregador ainda não salvou o local desta casa">· sem local</span>`}${c.endereco ? `<br><span class="muted">${esc(c.endereco)}</span>` : ""}${ehNova(c, D) ? `<br><span class="cestaG">🧺 LEVAR A CESTA</span>` : ""}${c.aviso ? `<br><span class="avis">⚠️ ${esc(c.aviso)}</span>` : ""}${f.filter(ehEsp).length ? `<br><span class="espaz">🔵 LEVAR PÃO ESPECIAL: ${f.filter(ehEsp).join(", ")}</span>` : ""}${f.filter(i => !ehEsp(i)).length ? `<br><span class="fr">+ ${f.filter(i => !ehEsp(i)).join(", ")}</span>` : ""}${ok[c.id] ? "" : `<br>${jaCred ? `<span class="badge cred">Crédito lançado</span>` : `<button class="mini" type="button" data-ne="${c.id}">Não entregue</button>`}`}</td><td class="r"><span class="qt">${c.paes} pães</span></td></tr>`;
       });
