@@ -351,7 +351,7 @@ const ANTERIOR = { valor: Math.max(0, Number(qp.get("a")) || 0), txt: (qp.get("a
 // Dias de entrega depois dos já somados (?pd= datas, ?pv= valor do dia): quem escolhe começar depois deles paga por eles, porque recebe do mesmo jeito
 const PENDENTES = (qp.get("pd") || "").split(",").filter(D => /^\d{4}-\d{2}-\d{2}$/.test(D)), VALOR_PENDENTE = Math.max(0, Number(qp.get("pv")) || 0);
 // Crédito do cliente (entrega que faltou etc.), vem no link pessoal: ?k=25.2 (descontado do total)
-const CREDITO = Math.max(0, Number(qp.get("k")) || 0);
+let CREDITO = Math.max(0, Number(qp.get("k")) || 0);
 // Valor da semana combinado com o cliente (?v=120): vale enquanto ele mantém os mesmos pães, dias e frios do link
 let COMBINADO = null;
 const cfgAtual = () => JSON.stringify([st.paes, Object.keys(st.semF || {}).filter(d => st.semF[d]).sort(), [...st.dias].sort(), Object.keys(st.frios).sort().map(k => [k, [...st.frios[k]].sort()]).filter(([, l]) => l.length), [...st.dias].sort().map(d => [d, EXTRAS.flatMap(e => { const j = (st.extras[d] || {})[e.k]; return j != null && e.ops[j] ? [e.k + j] : []; })]).filter(([, l]) => l.length)]);   // pães especiais também contam: mudou o especial, vale a tabela e não o valor combinado
@@ -647,6 +647,7 @@ function montarNomes(){
   $("#nomeSel").innerHTML = !cond ? `<option value="" disabled selected>Escolha primeiro o condomínio</option>`
     : `<option value="" disabled selected>Escolha o seu nome</option>` + nomes.map(n => `<option>${n.replace(/[&<>]/g, "")}</option>`).join("") + `<option value="${NAO_ESTA}">Meu nome não está na lista</option>`;
   $("#nomeSel").disabled = !cond; $("#nome").value = ""; $("#semNome").hidden = true; $("#jaPago").hidden = true; if (!qp.get("a")) { ANTERIOR.valor = 0; ANTERIOR.txt = ""; }
+  CREDITO = 0; if (typeof render === "function" && st.dias.length) render();
 }
 $("#cond").addEventListener("change", () => { $("#faltaCond").hidden = true; $("#cond").classList.remove("erro"); montarNomes(); });
 // quem escolhe o próprio nome e já está pago recebe o aviso com a data (só mostra se o pagamento ainda vale)
@@ -660,9 +661,11 @@ function avisoPago(){
   el.textContent = "Você já está com o plano pago até " + dia + ", " + String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + ". Se renovar agora, o novo período começa depois dessa data.";
   el.hidden = false;
 }
-// quem escolhe o próprio nome no link do grupo já leva o valor em aberto, igual ao link pessoal
+// quem escolhe o próprio nome no link do grupo já leva o valor em aberto e o crédito, igual ao link pessoal
 function aplicaDivida(){
   const x = NOMES && NOMES.find(y => y.c === $("#cond").value), d = x && x.d && x.d[$("#nomeSel").value];
+  const l = x && x.l && x.l[$("#nomeSel").value];
+  CREDITO = l ? Math.max(0, Number(new URLSearchParams(l).get("k")) || 0) : 0;
   ANTERIOR.valor = d && Number(d[0]) > 0 ? Math.round(Number(d[0]) * 100) / 100 : 0;
   ANTERIOR.txt = d && d[1] ? String(d[1]).slice(0, 80) : "";
   if (typeof render === "function") render();
