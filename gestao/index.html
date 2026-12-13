@@ -557,7 +557,16 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   const cancelou = c => !!(c.cancelado || c.recolher);
   // Conta fechada (marcada à mão em um cliente): não recebe mais, deve um valor travado em "anterior" e fica em Faltam pagar e na Cobrança até quitar
   const fechada = c => !!c.fechada && anterior(c) > 0;
-  const status = c => cancelou(c) ? "fim" : fechada(c) ? "due" : suspAgora(c) ? "off" : pago(c) ? "ok" : "due";
+  // Cortesia (ordem do Marciel, 13/12/2026): cliente novo com o dia grátis só vai para "Falta pagar" depois do meio-dia desse dia
+  const soCortesia = c => /cortesia/i.test(c.nome + " " + (c.obs || "")) && !!c.pagoAte && !pags.some(p => p.clienteId === c.id);
+  const emCortesia = c => soCortesia(c) && (HOJE < c.pagoAte || (HOJE === c.pagoAte && new Date().getHours() < 12));
+  // Dia de cortesia dentro da semana cobrada não entra no valor (entre ini e o dia grátis)
+  function descCortesia(c, ini, fim){
+    if (!soCortesia(c) || c.pagoAte < ini || c.pagoAte > fim) return 0;
+    let n = 0; for (let D = ini; D <= c.pagoAte; D = addDays(D, 1)) if (recebe(c, D)) n++;
+    return n * diaria(c);
+  }
+  const status = c => cancelou(c) ? "fim" : fechada(c) ? "due" : suspAgora(c) ? "off" : pago(c) ? "ok" : emCortesia(c) ? "cort" : "due";
   const credAberto = id => creds.filter(k => k.clienteId === id && !k.usadoEm);
   const credDe = id => credAberto(id).reduce((s, k) => s + (Number(k.valor) || 0), 0);
   const devendo = () => clientes.filter(c => status(c) === "due");
@@ -921,7 +930,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   }
   function vGeral(){
     const D = proxEntrega(), M = montar(D), dev = devendo();
-    const ativos = clientes.filter(c => (status(c) === "ok" || status(c) === "due") && (c.paes || 0) > 0).length;
+    const ativos = clientes.filter(c => ["ok","due","cort"].includes(status(c)) && (c.paes || 0) > 0).length;
     const susp = clientes.filter(c => status(c) === "off").length;
     const recSem = pags.filter(p => p.semana === SEG).reduce((s, p) => s + (p.valor || 0), 0);
     const falta = dev.reduce((s, c) => s + faltaDe(c), 0);
@@ -965,9 +974,10 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     if (st === "fim") badges = `<span class="badge off">${c.recolher ? "Cancelou · recolher a cesta" : "Cancelado"}</span>`;
     else if (st === "off") badges = `<span class="badge off">Suspenso${c.volta ? " até " + br(addDays(c.volta, -1)) : ""}</span>`;
     else if (st === "ok") badges = `<span class="badge ${c.plano}">${nomePlano} · até ${br(c.pagoAte)}</span>`;
+    else if (st === "cort") badges = `<span class="badge off">Cortesia · ${br(c.pagoAte)}</span>`;
     else badges = `<span class="badge due">Falta pagar</span>`;
     if (cr > 0) badges += `<span class="badge cred">Crédito ${brl(cr)}</span>`;
-    const travado = st !== "due";
+    const travado = st !== "due" && st !== "cort";
     const btn = travado ? `<span class="lock" title="Já pago ou suspenso">${ic("lock")}</span>` : `<button class="b pri sm pay" type="button" data-a="abrir" data-id="${c.id}">Pagar</button>`;
     const hs = pags.filter(p => p.clienteId === c.id).sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
     let more = "";
@@ -998,7 +1008,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
       if ((filtro === "canc") !== (st === "fim")) return false;
       return !q || norm(c.nome + " " + c.condominio + " " + (c.endereco || "")).includes(q);
     });
-    const ord = { due: 0, ok: 1, off: 2, fim: 3 };
+    const ord = { due: 0, cort: 1, ok: 2, off: 3, fim: 4 };
     lst.sort((a, b) => ord[status(a)] - ord[status(b)] || a.condominio.localeCompare(b.condominio) || a.nome.localeCompare(b.nome));
     const nDev = devendo().length;
     const fl = [["todos","Todos"],["falta","Faltam pagar"],["pagos","Pagos"],["susp","Suspensos"],["canc","Cancelados"]];
@@ -1031,6 +1041,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     if (!cancelou(c) && fechada(c)) return true;
     if (cancelou(c) || !(c.valor > 0) || !(c.paes > 0)) return false;
     if ((c.pagoAte || "") >= alvo) return false;
+    if (emCortesia(c)) return false;
     // suspenso: não manda link; vai para o lembrete "Conferir os suspensos"
     if (suspForaCob(c)) return false;
     // crédito lançado que paga a semana inteira (e o que estiver em atraso): não cobra agora
@@ -1039,7 +1050,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   }
   const cobPorCredito = c => credDe(c.id) > 0 && credDe(c.id) >= (c.valor || 0) + devido(c);
   const cobEnviado = c => !!c.linkEnviado && c.linkEnviado >= addDays(cobAlvo(), -7);
-  const cobValor = c => fechada(c) ? anterior(c) : r2(Math.max(0, (c.valor || 0) - descFeriados(c, addDays(cobAlvo(), -4), cobAlvo()) - credDe(c.id)) + devido(c));
+  const cobValor = c => fechada(c) ? anterior(c) : r2(Math.max(0, (c.valor || 0) - descFeriados(c, addDays(cobAlvo(), -4), cobAlvo()) - descCortesia(c, addDays(cobAlvo(), -4), cobAlvo()) - credDe(c.id)) + devido(c));
   const cobLista = () => clientes.filter(naCobranca);
   const cobFaltam = () => cobLista().filter(c => !cobEnviado(c)).length;
   // Marca que o cliente já recebeu o link desta semana (qualquer caminho: Cobrança, ficha ou "marcar todos")
@@ -1388,7 +1399,7 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
     if (fimAn && fimAn > base) base = fimAn;
     return base;
   }
-  const precoPlano = (c, t) => r2(preco(c, t) - descFeriados(c, addDays(basePagamento(c), 3), addDays(basePagamento(c), 7 * MULT[t])));
+  const precoPlano = (c, t) => r2(preco(c, t) - descFeriados(c, addDays(basePagamento(c), 3), addDays(basePagamento(c), 7 * MULT[t])) - descCortesia(c, addDays(basePagamento(c), 3), addDays(basePagamento(c), 7 * MULT[t])));
   async function pagar(id, tipo){
     const c = clientes.find(x => x.id === id); if (!c || !db || ocupado) return;
     ocupado = true; render();
