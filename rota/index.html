@@ -411,8 +411,32 @@ function desenharMapa(){
   enquadrar();
 }
 
+// Rota desatualizada não mostra endereço nenhum: o entregador não sai da sede com a rota errada (ordem do Marciel, 14/12).
+// Vale só se a gestão gravou na véspera da entrega ou depois (antes da véspera: se gravou hoje). Mesma regra do quadro.
+function rotaVelha(){
+  const hoje = iso(new Date());
+  const D = Object.keys(R.dias || {}).filter(D => D >= hoje).sort()[0];
+  if (!D || !Number(R.atualizadoEm)) return true;
+  const v = new Date(D + "T12:00"); v.setDate(v.getDate() - 1);
+  const minimo = iso(v) < hoje ? iso(v) : hoje;
+  return iso(new Date(Number(R.atualizadoEm))) < minimo;
+}
+function travaRota(){
+  const velha = !!R && rotaVelha();
+  let t = document.getElementById("trava");
+  if (!velha) { if (t) t.remove(); return false; }
+  if (!t) { t = document.createElement("div"); t.id = "trava"; t.setAttribute("role", "alert");
+    t.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#b3261e;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:28px;font:500 22px/1.5 'DM Sans',sans-serif";
+    document.body.appendChild(t); }
+  const g = Number(R.atualizadoEm) ? new Date(Number(R.atualizadoEm)) : null;
+  const quando = g ? iso(g).slice(8) + "/" + iso(g).slice(5, 7) + " às " + String(g.getHours()).padStart(2, "0") + ":" + String(g.getMinutes()).padStart(2, "0") : "nunca";
+  t.innerHTML = `<div style="font-size:42px;line-height:1.15;font-weight:700;margin-bottom:22px">ROTA<br>DESATUALIZADA</div><div><b>Não saia da sede.</b><br>Avise o Marciel.<br>A rota certa aparece sozinha aqui.</div><div style="margin-top:26px;font-size:16px">Última atualização: ${quando}</div>`;
+  return true;
+}
+setInterval(travaRota, 60000);      // página aberta de um dia para o outro também trava
+
 function render(){
-  if (!R) return;
+  if (!R || travaRota()) return;
   const dias = Object.keys(R.dias || {}).filter(D => D >= HOJE).sort();
   if (!dia || !dias.includes(dia)) dia = dias[0];
   $("#tit").textContent = "Rota do " + (R.entregador || "");
