@@ -374,6 +374,7 @@ function proximaSegunda(){ const h = new Date(); h.setHours(0, 0, 0, 0); return 
 // Primeiro dia que dá para receber: o próximo dia útil, a qualquer hora (não há mais corte das 21h)
 // Link pessoal de cliente nova (?novo=1): nunca recebeu, então começa na próxima entrega e paga só os dias que faltam
 const NOVA = qp.get("novo") === "1";
+const NUNCA_PAGOU = qp.get("np") === "1";   // cliente novo depois da cortesia (vem do app de gestão)
 const SEM_SO_SEMANA = qp.get("ss") === "1";   // combinado com o Marciel: este cliente não vê a opção "só esta semana"
 // Período combinado no link (?per=AAAA-MM-DD_AAAA-MM-DD,AAAA-MM-DD_AAAA-MM-DD): o cliente paga de uma vez só esses intervalos (ex.: dezembro até o dia 23 + a segunda quinzena de janeiro)
 const PERIODO = (qp.get("per") || "").split(",").map(x => x.split("_")).filter(x => x.length === 2 && x.every(D => /^\d{4}-\d{2}-\d{2}$/.test(D)) && x[0] <= x[1]).sort((a, b) => a[0] < b[0] ? -1 : 1);
@@ -396,7 +397,8 @@ const INICIO_SEMANA = (() => {
 const segFechada = () => { const a = new Date(), w = a.getDay(); if (w) return iso(mais(a, 1 - w)); return a.getHours() * 60 + a.getMinutes() >= 20 * 60 + 40 ? iso(mais(a, 1)) : ""; };
 function primeiroDia(){
   const f = segFechada();
-  if (INICIO_SEMANA) { let d = new Date(INICIO_SEMANA); if (iso(d) === f) do d = mais(d, 1); while (CONFIG.feriados[iso(d)]); return d; }
+  // cliente antigo que não pagou não recebeu: o plano começa no próximo dia de entrega (quem nunca pagou, ?np=1, recebe do mesmo jeito)
+  if (INICIO_SEMANA) { let d = new Date(INICIO_SEMANA); const n = new Date(), am = mais(new Date(n.getFullYear(), n.getMonth(), n.getDate()), 1); if (!NUNCA_PAGOU) { if (d < am) d = am; while (d.getDay() === 0 || d.getDay() === 6 || CONFIG.feriados[iso(d)] || iso(d) === f) d = mais(d, 1); } return d; }
   const h = new Date(), amanha = mais(new Date(h.getFullYear(), h.getMonth(), h.getDate()), 1), util = d => { while (d.getDay() === 0 || d.getDay() === 6 || CONFIG.feriados[iso(d)] || iso(d) === f) d = mais(d, 1); return d; };
   const d = util(amanha);
   return d;   // sem horário de corte (ordem do Marciel, 29/11/2026): quem pede hoje recebe no próximo dia de entrega
@@ -471,7 +473,7 @@ function calc(){
   const cheio = {}, planos = {}, desc = {}, falta = {}, fer = {};
   // Dia que já foi entregue (a entrega sai até 6h15) e ficou fora dos dias escolhidos agora também é cobrado
   const agora = new Date(), hojeD = iso(agora), jaRecebeu = D => D < hojeD || (D === hojeD && agora.getHours() >= 6);
-  const antes = PENDENTES.filter(D => D !== segFechada()).filter(D => D < iso(per.inicio) || (!PERIODO.length && jaRecebeu(D) && !st.dias.includes(parse(D).getDay()))), ant = { valor: r2(ANTERIOR.valor + antes.length * VALOR_PENDENTE), txt: [ANTERIOR.txt, antes.map(D => ddmm(parse(D))).join(", ")].filter(Boolean).join(" + ") };
+  const antes = PENDENTES.filter(D => NUNCA_PAGOU || (D > hojeD && D !== segFechada())).filter(D => D < iso(per.inicio) || (!PERIODO.length && jaRecebeu(D) && !st.dias.includes(parse(D).getDay()))), ant = { valor: r2(ANTERIOR.valor + antes.length * VALOR_PENDENTE), txt: [ANTERIOR.txt, antes.map(D => ddmm(parse(D))).join(", ")].filter(Boolean).join(" + ") };
   per.disp.forEach(k => {
     fer[k] = feriadosDe(k);
     cheio[k] = r2(semana * per[k].sem + avulso - fer[k].reduce((s, D) => s + valorDoDia(parse(D).getDay()), 0));
