@@ -392,8 +392,8 @@ const INICIO_SEMANA = (() => {
   return virou ? null : segAtual;
 })();
 // Quem já é cliente (link pessoal) já está na rota: pode seguir no próximo dia útil a qualquer hora
-// Todo domingo, depois do pedido final para a padaria (20h40), ninguém mais paga para receber na segunda (Marciel, 13/12/2026)
-const segFechada = () => { const a = new Date(), dom = a.getDay() === 0 && a.getHours() * 60 + a.getMinutes() >= 20 * 60 + 40, seg = a.getDay() === 1 && a.getHours() < 6; return dom ? iso(mais(a, 1)) : seg ? iso(a) : ""; };
+// Todo domingo, depois do pedido final para a padaria (20h40), ninguém mais paga a segunda: quem não pagou não recebe, então ela não é cobrada nem na própria segunda nem no resto da semana (Marciel, 13/12/2026)
+const segFechada = () => { const a = new Date(), w = a.getDay(); if (w) return iso(mais(a, 1 - w)); return a.getHours() * 60 + a.getMinutes() >= 20 * 60 + 40 ? iso(mais(a, 1)) : ""; };
 function primeiroDia(){
   const f = segFechada();
   if (INICIO_SEMANA) { let d = new Date(INICIO_SEMANA); if (iso(d) === f) do d = mais(d, 1); while (CONFIG.feriados[iso(d)]); return d; }
