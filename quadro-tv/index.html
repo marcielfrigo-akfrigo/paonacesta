@@ -56,13 +56,13 @@ body{font-family:"DM Sans",Roboto,"Helvetica Neue",Arial,sans-serif;color:#000;c
   var cod = (location.hash || "").replace(/^#/, "").split("?")[0] || param("t");
   var viradaLink = param("virada");
 
-  var diaOk = "", dados = null, ultimoOk = "", offline = false, erroLink = false, aguardando = false;
+  var diaOk = "", dados = null, gravado = 0, offline = false, erroLink = false, aguardando = false;
   function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
   function dois(n) { return (n < 10 ? "0" : "") + n; }
 
   // Horário de Brasília (UTC-3, sem horário de verão desde 2019), não importa o fuso do aparelho
-  function agoraSP() {
-    var t = new Date(new Date().getTime() - 3 * 3600 * 1000);
+  function agoraSP(ms) {
+    var t = new Date((ms || new Date().getTime()) - 3 * 3600 * 1000);
     return { D: t.getUTCFullYear() + "-" + dois(t.getUTCMonth() + 1) + "-" + dois(t.getUTCDate()), min: t.getUTCHours() * 60 + t.getUTCMinutes(),
       hm: dois(t.getUTCHours()) + ":" + dois(t.getUTCMinutes()) };
   }
@@ -91,7 +91,7 @@ body{font-family:"DM Sans",Roboto,"Helvetica Neue",Arial,sans-serif;color:#000;c
       if (x.status === 200) {
         try {
           var j = JSON.parse(x.responseText), txt = j.fields.json.stringValue;
-          if (aceitar(txt)) { offline = false; erroLink = false; aguardando = false; ultimoOk = agoraSP().hm; diaOk = agoraSP().D; }
+          if (aceitar(txt)) { offline = false; erroLink = false; aguardando = false; diaOk = agoraSP().D; gravado = Number((j.fields.atualizadoEm || {}).integerValue) || 0; }
         } catch (e) { offline = true; }
       } else if (x.status === 404) { if (!dados) aguardando = true; else offline = true; }
       else if (x.status === 403) { if (!dados) erroLink = true; else offline = true; }
@@ -112,6 +112,19 @@ body{font-family:"DM Sans",Roboto,"Helvetica Neue",Arial,sans-serif;color:#000;c
     var alvo = a.min >= virada ? somaDia(a.D, 1) : a.D;
     for (var i = 0; i < lista.length; i++) if (lista[i] >= alvo) return { D: lista[i], velho: false };
     return { D: lista[lista.length - 1], velho: true };   // o quadro publicado já ficou para trás
+  }
+
+  // A relação só vale se a gestão gravou na véspera da entrega ou depois (antes da véspera: se gravou hoje).
+  // Sem isso, um quadro parado há dias aparece como se fosse o de hoje (aconteceu em 14/12).
+  function parado(D, hoje) {
+    var minimo = somaDia(D, -1);
+    if (hoje < minimo) minimo = hoje;
+    return !gravado || agoraSP(gravado).D < minimo;
+  }
+  function quando(hoje) {
+    if (!gravado) return "nunca";
+    var g = agoraSP(gravado), p = g.D.split("-");
+    return (g.D === hoje ? "hoje" : p[2] + "/" + p[1]) + " às " + g.hm;
   }
 
   // ----- monta as linhas da tabela -----
@@ -163,10 +176,10 @@ body{font-family:"DM Sans",Roboto,"Helvetica Neue",Arial,sans-serif;color:#000;c
   var CALEND = '<path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>';
   var CAMINHAO = '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.650a1 1 0 0 0-.220-.620l-3.480-4.350A1 1 0 0 0 17.520 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>';
   function recado(H, txt) { raiz.innerHTML = '<div class="vazio" style="font-size:' + R(H * 0.05) + 'px">' + txt + "</div>"; }
-  function semInternet(W, H) {
+  function telaVermelha(H, titulo, texto, tamanho) {
     raiz.innerHTML = '<div style="position:absolute;left:0;top:0;width:100%;height:100%;background:#b3261e;color:#fff;text-align:center">' +
-      '<div style="position:absolute;left:0;width:100%;top:26%;font-size:' + R(H * 0.15) + "px;line-height:1.1;font-weight:700\">SEM INTERNET</div>" +
-      '<div style="position:absolute;left:0;width:100%;top:50%;font-size:' + R(H * 0.06) + 'px;line-height:1.4;font-weight:500">Ligue a internet do celular.<br>Não use os números de outro dia.</div></div>';
+      '<div style="position:absolute;left:0;width:100%;top:24%;font-size:' + R(tamanho) + 'px;line-height:1.1;font-weight:700">' + titulo + "</div>" +
+      '<div style="position:absolute;left:0;width:100%;top:52%;font-size:' + R(H * 0.06) + 'px;line-height:1.4;font-weight:500">' + texto + "</div></div>";
   }
   function desenhar() {
     var W = window.innerWidth || document.documentElement.clientWidth, H = window.innerHeight || document.documentElement.clientHeight;
@@ -175,11 +188,13 @@ body{font-family:"DM Sans",Roboto,"Helvetica Neue",Arial,sans-serif;color:#000;c
     if (!dados && aguardando) return recado(H, "Aguardando o primeiro quadro.<br>Abra a gestão no computador.");
     // sem internet: só mantém o quadro se ele foi atualizado hoje; senão, aviso grande no lugar dos números,
     // para ninguém montar as sacolas por um quadro velho (pedido do Marciel, 23/11)
-    if (offline && (!dados || diaOk !== agoraSP().D)) return semInternet(W, H);
+    if (offline && (!dados || diaOk !== agoraSP().D)) return telaVermelha(H, "SEM INTERNET", "Ligue a internet do celular.<br>Não use os números de outro dia.", Math.min(H * 0.15, W * 0.1));
     if (!dados) return recado(H, "Carregando o quadro…");
 
     var a = agoraSP(), sel = diaMostrado(a), dia = dados.dias[sel.D], i, k;
     var p = sel.D.split("-"), dow = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay();
+    if (sel.velho || parado(sel.D, a.D)) return telaVermelha(H, "QUADRO DESATUALIZADO",
+      "Não use: os números não são do dia.<br>Abra a gestão no celular ou no computador.<br>Última atualização: " + quando(a.D) + ".", Math.min(H * 0.12, W * 0.066));
     // o Marciel não ganha coluna: os pães dele viram uma observação no canto
     var todos = (dia && dia.cols) || [], cols = [], marciel = 0;
     for (i = 0; i < todos.length; i++) { if (todos[i].n === "Marciel") marciel += todos[i].paes || 0; else cols.push(todos[i]); }
@@ -197,8 +212,7 @@ body{font-family:"DM Sans",Roboto,"Helvetica Neue",Arial,sans-serif;color:#000;c
       cx("pilt m", pilX + pilH * 0.5 + icoH, pilY, pilW - pilH * 0.8 - icoH, pilH, U * 0.031, esc(DOW[dow]) + " · " + p[2] + "/" + p[1]);
     var txt, ruim = "";
     if (offline) { txt = "Sem internet"; ruim = " ruim"; }
-    else if (sel.velho) { txt = "Abra a gestão"; ruim = " ruim"; }
-    else txt = "Atualizado às <b>" + esc(ultimoOk || a.hm) + "</b>";
+    else txt = "Atualizado <b>" + esc(quando(a.D)) + "</b>";
     var infX = pilX + pilW + W * 0.01, infW = W - mx - W * 0.012 - infX;
     h += cx("info" + ruim, infX, cabY + (marciel ? cabH * 0.14 : 0), infW, marciel ? cabH * 0.42 : cabH, U * 0.027, "<i></i>" + txt);
     if (marciel) h += cx("info", infX, cabY + cabH * 0.54, infW, cabH * 0.34, U * 0.022, "Marciel: " + marciel + " pães");

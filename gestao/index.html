@@ -809,8 +809,8 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     if (!cod) { cod = codigoNovo() + codigoNovo(); try { await db.doc("config/app").update({ quadroCod: cod }); } catch (err) {} return; }   // a gravação volta pelo onSnapshot e publica
     const dias = []; let D = HOJE; while (dias.length < 5) { if (ehEntrega(D)) dias.push(D); D = addDays(D, 1); }
     const obj = { virada: cfg.quadroVirada || "14:00", dias: Object.fromEntries(dias.map(d => [d, quadroDoDia(montar(d))])) };
-    const txt = JSON.stringify(obj); if (txt === quadroUltimo) return;
-    try { await db.doc("publico/quadro-" + cod).set({ json: txt, atualizadoEm: Date.now() }); quadroUltimo = txt; } catch (err) {}
+    const json = JSON.stringify(obj), txt = cod + json; if (txt === quadroUltimo) return;
+    try { await db.doc("publico/quadro-" + cod).set({ json, atualizadoEm: Date.now() }); quadroUltimo = txt; } catch (err) {}
   }
   // Local da casa salvo pelo entregador: passa para o cadastro do cliente e limpa o pedido
   async function guardarLocais(){
