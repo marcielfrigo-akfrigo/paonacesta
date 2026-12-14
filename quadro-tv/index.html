@@ -16,6 +16,8 @@ body{font-family:"DM Sans",Roboto,"Helvetica Neue",Arial,sans-serif;color:#000;c
 .a svg,.r svg{position:absolute;display:block}
 .m{text-align:center}
 .titulo{color:#3b1d10;font-weight:500}
+.total{background:#4f2814;color:#fff;font-weight:700;text-align:center}
+.total b{color:#f7dc8c;font-size:1.55em;margin-left:.35em;vertical-align:-.04em}
 .pil{background:#fdf6ea;border:2px solid #c9963f}
 .pilt{color:#4a2412;font-weight:700}
 .info{color:#2b2b2b;text-align:right}
@@ -206,7 +208,10 @@ body{font-family:"DM Sans",Roboto,"Helvetica Neue",Arial,sans-serif;color:#000;c
     x += logoW + W * 0.018;
     h += fio("sep", x, cabY + cabH * 0.17, Math.max(2, e1), cabH * 0.66);
     x += W * 0.018;
-    h += cx("titulo", x, cabY, W * 0.3, cabH, U * 0.041, "Painel de Distribuição");
+    // total de pães do dia em destaque, para o entregador comparar com o que pegou (pedido do Marciel, 14/12)
+    var totalPaes = 0;
+    for (i = 0; i < todos.length; i++) totalPaes += todos[i].paes || 0;
+    h += '<div class="a total" style="left:' + R(x) + "px;top:" + R(cabY) + "px;width:" + R(W * 0.475 - x) + "px;height:" + R(cabH) + "px;line-height:" + R(cabH) + "px;font-size:" + R(U * 0.033) + "px;border-radius:" + R(cabH * 0.2) + 'px">TOTAL DE PÃES<b>' + totalPaes + "</b></div>";
     var pilW = W * 0.222, pilH = cabH * 0.66, pilX = W * 0.485, pilY = cabY + (cabH - pilH) / 2, icoH = pilH * 0.56;
     h += caixa("pil", pilX, pilY, pilW, pilH, R(pilH / 2) + "px") + svg(pilX + pilH * 0.5, pilY + (pilH - icoH) / 2, icoH, icoH, "0 0 24 24", CALEND, TRACO + 'stroke="#b9812b" stroke-width="2"') +
       cx("pilt m", pilX + pilH * 0.5 + icoH, pilY, pilW - pilH * 0.8 - icoH, pilH, U * 0.031, esc(DOW[dow]) + " · " + p[2] + "/" + p[1]);
