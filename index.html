@@ -392,11 +392,12 @@ const INICIO_SEMANA = (() => {
   return virou ? null : segAtual;
 })();
 // Quem já é cliente (link pessoal) já está na rota: pode seguir no próximo dia útil a qualquer hora
-// Datas que já fecharam: não dá mais para pagar para receber nelas (Marciel, 13/12/2026 à noite)
-const FECHADO = ["2026-12-14"];
+// Todo domingo, depois do pedido final para a padaria (20h40), ninguém mais paga para receber na segunda (Marciel, 13/12/2026)
+const segFechada = () => { const a = new Date(), dom = a.getDay() === 0 && a.getHours() * 60 + a.getMinutes() >= 20 * 60 + 40, seg = a.getDay() === 1 && a.getHours() < 6; return dom ? iso(mais(a, 1)) : seg ? iso(a) : ""; };
 function primeiroDia(){
-  if (INICIO_SEMANA) return new Date(INICIO_SEMANA);
-  const h = new Date(), amanha = mais(new Date(h.getFullYear(), h.getMonth(), h.getDate()), 1), util = d => { while (d.getDay() === 0 || d.getDay() === 6 || CONFIG.feriados[iso(d)] || FECHADO.includes(iso(d))) d = mais(d, 1); return d; };
+  const f = segFechada();
+  if (INICIO_SEMANA) { let d = new Date(INICIO_SEMANA); if (iso(d) === f) do d = mais(d, 1); while (CONFIG.feriados[iso(d)]); return d; }
+  const h = new Date(), amanha = mais(new Date(h.getFullYear(), h.getMonth(), h.getDate()), 1), util = d => { while (d.getDay() === 0 || d.getDay() === 6 || CONFIG.feriados[iso(d)] || iso(d) === f) d = mais(d, 1); return d; };
   const d = util(amanha);
   return d;   // sem horário de corte (ordem do Marciel, 29/11/2026): quem pede hoje recebe no próximo dia de entrega
 }
@@ -470,7 +471,7 @@ function calc(){
   const cheio = {}, planos = {}, desc = {}, falta = {}, fer = {};
   // Dia que já foi entregue (a entrega sai até 6h15) e ficou fora dos dias escolhidos agora também é cobrado
   const agora = new Date(), hojeD = iso(agora), jaRecebeu = D => D < hojeD || (D === hojeD && agora.getHours() >= 6);
-  const antes = PENDENTES.filter(D => D < iso(per.inicio) || (!PERIODO.length && jaRecebeu(D) && !st.dias.includes(parse(D).getDay()))), ant = { valor: r2(ANTERIOR.valor + antes.length * VALOR_PENDENTE), txt: [ANTERIOR.txt, antes.map(D => ddmm(parse(D))).join(", ")].filter(Boolean).join(" + ") };
+  const antes = PENDENTES.filter(D => D !== segFechada()).filter(D => D < iso(per.inicio) || (!PERIODO.length && jaRecebeu(D) && !st.dias.includes(parse(D).getDay()))), ant = { valor: r2(ANTERIOR.valor + antes.length * VALOR_PENDENTE), txt: [ANTERIOR.txt, antes.map(D => ddmm(parse(D))).join(", ")].filter(Boolean).join(" + ") };
   per.disp.forEach(k => {
     fer[k] = feriadosDe(k);
     cheio[k] = r2(semana * per[k].sem + avulso - fer[k].reduce((s, D) => s + valorDoDia(parse(D).getDay()), 0));
@@ -500,7 +501,8 @@ function salvar(){ try { localStorage.setItem("pnc-pedido", JSON.stringify(st));
 
 function opcoesInicio(){
   if (INICIO_SEMANA) { const a = INICIO_SEMANA, b = mais(a, 7), hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-    return [[iso(a), a <= hoje ? "Esta semana" : "Segunda, " + ddmm(a), `${ddmm(a)} a ${ddmm(mais(a, 4))}`], [iso(b), "Semana seguinte", `${ddmm(b)} a ${ddmm(mais(b, 4))}`]]; }
+    const p1 = primeiroDia(), nome = DIASEM[p1.getDay()][0].toUpperCase() + DIASEM[p1.getDay()].slice(1);
+    return [[iso(p1), a <= hoje ? "Esta semana" : nome + ", " + ddmm(p1), `${ddmm(p1)} a ${ddmm(mais(a, 4))}`], [iso(b), "Semana seguinte", `${ddmm(b)} a ${ddmm(mais(b, 4))}`]]; }
   const p = primeiroDia(), seg = p.getDay() === 1 ? p : mais(p, 8 - p.getDay());
   const o = [[iso(p), `${p.getDay() === mais(new Date(), 1).getDay() ? "Amanhã" : DIASEM[p.getDay()][0].toUpperCase() + DIASEM[p.getDay()].slice(1)}`, `${DIASEM[p.getDay()]}, ${ddmm(p)}`]];
   if (iso(seg) !== iso(p)) o.push([iso(seg), "Segunda que vem", ddmm(seg)]);
