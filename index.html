@@ -392,9 +392,11 @@ const INICIO_SEMANA = (() => {
   return virou ? null : segAtual;
 })();
 // Quem já é cliente (link pessoal) já está na rota: pode seguir no próximo dia útil a qualquer hora
+// Datas que já fecharam: não dá mais para pagar para receber nelas (Marciel, 13/12/2026 à noite)
+const FECHADO = ["2026-12-14"];
 function primeiroDia(){
   if (INICIO_SEMANA) return new Date(INICIO_SEMANA);
-  const h = new Date(), amanha = mais(new Date(h.getFullYear(), h.getMonth(), h.getDate()), 1), util = d => { while (d.getDay() === 0 || d.getDay() === 6 || CONFIG.feriados[iso(d)]) d = mais(d, 1); return d; };
+  const h = new Date(), amanha = mais(new Date(h.getFullYear(), h.getMonth(), h.getDate()), 1), util = d => { while (d.getDay() === 0 || d.getDay() === 6 || CONFIG.feriados[iso(d)] || FECHADO.includes(iso(d))) d = mais(d, 1); return d; };
   const d = util(amanha);
   return d;   // sem horário de corte (ordem do Marciel, 29/11/2026): quem pede hoje recebe no próximo dia de entrega
 }
