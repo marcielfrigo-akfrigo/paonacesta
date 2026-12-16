@@ -1720,6 +1720,14 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
     if (falta < 0.5) return { valor: 0, txt: "" };
     return { valor: falta, txt: pd.a ? `${txt} (o pedido pagou ${brl(pd.a)})` : txt };
   }
+  // Dias já pagos antes do plano novo começar (ex.: quinta e sexta desta semana) que não estão nos dias novos: continuam na rota (Gerismar, dezembro/2026)
+  function diasPagosAntes(pd, c){
+    if (!c || pd.t || !pd.v || !pd.fim || !pd.i || (pd.d || []).length === 5) return [];
+    const p = pendDoPedido(pd, c), cobrou = !anterior(c) && pd.a > 0 && !!p && p.valor === 0, out = [];
+    for (let D = new Date().getHours() >= 6 ? addDays(HOJE, 1) : HOJE, i = 0; D < pd.i && i < 30; D = addDays(D, 1), i++)
+      if (recebe(c, D) && !pd.d.includes(parse(D).getDay()) && (D <= (c.pagoAte || "") || cobrou)) out.push(D);
+    return out;
+  }
   // Aceitar o pedido = o Pix já foi conferido: atualiza o cliente e já registra o pagamento, tudo numa transação
   async function salvarPedido(pd, pedidoId){
     const alvo = clienteDoPedido(pd);
@@ -1755,6 +1763,8 @@ ${blocoNovas}${blocoRec}${blocoMud}${blocoPes}
       const ini = alvo && devido(alvo) ? (atrasoDias(alvo)[0] || pd.ini) : pd.ini || pd.i;
       dados.obs = comPag ? obsPagamento(depois, { clienteId: id, valor: pd.v, credito: usado, ini, fim: pd.fim, usados: ks.map(k => k.id) })
         : `Plano atual: ${dados.plano} · ${diasTexto(dados)} · ${paesTexto(dados)} · frios: ${frios || "não"} · ${brl(dados.valor)} por semana${pd.t ? " · PEDIDO DE TESTE (valores ÷10)" : ""}`;
+      const pagos = comPag ? diasPagosAntes(pd, alvo) : [];
+      if (pagos.length) dados.maisDias = [...new Set([...(alvo.maisDias || []), ...pagos])].sort();
       if (alvo) t.update("clientes/" + id, { ...dados, ...fim });
       else t.set("clientes/" + id, { ...dados, pagoAte: "", suspenso: false, suspIni: "", volta: "", motivo: "", recolher: false, ...fim });
       if (comPag) {
