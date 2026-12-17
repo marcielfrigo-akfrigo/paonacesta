@@ -184,6 +184,13 @@ async function gravar(campo, valor) {   // valor null = apagar
 
 if (!cod) { $("#sub").textContent = ""; $("#main").innerHTML = `<p class="vazio">Link incompleto. Peça de novo o link da sua rota ao Marciel.</p>`; }
 else {
+  // paonacesta.com.br/rota/#teste: rota de mentira para treinar o botão; não lê nem grava nada no Firebase
+  if (cod === "teste") {
+    fbPronto({ ref: null, deleteField: () => null, updateDoc: async () => {} });
+    const itens = ["Ana", "Bia", "Caio", "Davi", "Eva", "Fábio"].map((n, i) => ({ id: "t" + i, nome: n + " Teste", casa: String(10 + i), cond: "Condomínio de Teste", rua: "Rua de Teste", paes: i === 3 ? 0 : 3, rec: i === 3, lat: -22.12 + i * .0006, lng: -51.4 + i * .0004 }));
+    R = { entregador: "Teste", atualizadoEm: Date.now(), dias: { [HOJE]: { paes: 15, itens } }, entregues: {} };
+    setTimeout(render, 0);
+  } else {
   const C = window.FIREBASE_CONFIG;
   fetch(`https://firestore.googleapis.com/v1/projects/${C.projectId}/databases/(default)/documents/rotas/${encodeURIComponent(cod)}?key=${C.apiKey}`, { cache: "no-store" })
     .then(r => r.status === 404 ? (R || naoAchou(), null) : r.ok ? r.json() : Promise.reject())
@@ -198,6 +205,7 @@ else {
     fb = { ref, updateDoc, deleteField }; fbPronto(fb);
     onSnapshot(ref, s => { if (!s.exists()) return naoAchou(); R = s.data(); render(); }, () => {});
   })().catch(() => {});
+  }
 
   // Entregue / desfazer
   const marcar = async (id, entregue) => {
