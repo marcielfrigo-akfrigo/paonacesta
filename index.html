@@ -226,7 +226,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:20px 0 0}
       <div>
         <section class="step" aria-labelledby="s1"><h2 id="s1"><span class="n">1</span>Quantos pães por dia?</h2><p class="hint">Entregamos todos os dias da semana escolhidos abaixo.</p><div class="opts" id="paes"></div></section>
         <section class="step" aria-labelledby="s1b"><h2 id="s1b"><span class="n">2</span>Quando quer começar?</h2><p class="hint">Pode começar no meio da semana: os dias até sexta entram no primeiro pagamento.</p><div class="opts" id="quando"></div><label class="outra" id="outraData" hidden>Escolha a data<input id="inicio" type="date"></label></section>
-        <section class="step" aria-labelledby="s2"><h2 id="s2"><span class="n">3</span>Em quais dias?</h2><p class="hint">De segunda a sexta, mínimo de 3 dias. Toque nos dias em que quer receber.</p><div class="opts" id="dias"></div><p class="hint" id="avisoFeriado" style="margin-top:8px" hidden></p><p class="hint" id="avisoDias" style="color:#b0503a;font-weight:600;margin-top:8px" hidden></p></section>
+        <section class="step" aria-labelledby="s2"><h2 id="s2"><span class="n">3</span>Em quais dias?</h2><p class="hint" id="hintDias">De segunda a sexta, mínimo de 3 dias. Toque nos dias em que quer receber.</p><div class="opts" id="dias"></div><p class="hint" id="avisoFeriado" style="margin-top:8px" hidden></p><p class="hint" id="avisoDias" style="color:#b0503a;font-weight:600;margin-top:8px" hidden></p></section>
         <section class="step" aria-labelledby="s3x"><h2 id="s3x"><span class="n">4</span>Pão de cada dia: francês ou especial</h2><p class="hint">Escolha por dia: cada dia pode ter um pão diferente. Se quiser só o pão especial num dia, toque em “Sem francês” nesse dia. Com só 3 dias por semana, o pão especial sem francês começa em 4 unidades.</p><div id="extras"></div></section>
         <section class="step" aria-labelledby="s3"><h2 id="s3"><span class="n">5</span>Quer frios?</h2><p class="hint">Pacotes de 200 g, que chegam junto com o pão na segunda e na quarta. Toque para escolher.</p><div class="frios" id="frios"></div></section>
         <section class="step" aria-labelledby="s4"><h2 id="s4"><span class="n">6</span>Como prefere pagar?</h2><p class="hint">O valor da semana é o mesmo; muda só de quanto em quanto tempo você paga.</p><div class="opts" id="planos"></div></section>
@@ -350,7 +350,7 @@ const semEsp = (e, d) => { if (Number(d) !== 1) return false; const seg = pegaSe
 const semFrio = d => { if (Number(d) !== 1) return false; const seg = pegaSeg(); return !!seg && corteSeg(20) === seg; };
 const temEspecial = d => EXTRAS.some(e => { const j = (st.extras[d] || {})[e.k]; return j != null && e.ops[j]; });
 const extraDia = w => EXTRAS.reduce((s, e) => { const j = (st.extras[w] || {})[e.k]; return s + (j != null && e.ops[j] ? e.ops[j].v : 0); }, 0);
-const extrasTexto = () => DIAS.filter(([d]) => st.dias.includes(d)).flatMap(([d, n]) => { const it = EXTRAS.flatMap(e => { const j = (st.extras[d] || {})[e.k]; return j != null && e.ops[j] ? [`${e.nome} (${e.ops[j].q} un)`] : []; }); return it.length ? [`${n}: ${it.join(", ")}`] : []; });
+const extrasTexto = () => DIAS.filter(([d]) => marcados().includes(d)).flatMap(([d, n]) => { const it = EXTRAS.flatMap(e => { const j = (st.extras[d] || {})[e.k]; return j != null && e.ops[j] ? [`${e.nome} (${e.ops[j].q} un)`] : []; }); return it.length ? [`${n}: ${it.join(", ")}`] : []; });
 try { const s = JSON.parse(localStorage.getItem("pnc-pedido") || "null"); if (s) Object.assign(st, s); } catch (e) {}
 // os dias nunca vêm marcados: a cada pedido o cliente escolhe (uma semana com feriado não pode virar o plano dele)
 st.dias = [];
@@ -448,7 +448,7 @@ const MIN_DIAS = 3;   // ninguém assina com menos de 3 dias de entrega por sema
 const DIASEM = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
 function calc(){
   const nd = st.dias.length;
-  if (nd < MIN_DIAS) return { ok: false, motivo: `O mínimo é ${MIN_DIAS} dias por semana. Escolha pelo menos ${MIN_DIAS} dias para ver os planos e pagar.` };
+  const min = minDias(); if (marcados().length < min) return { ok: false, motivo: FECHADOS.size ? `Escolha pelo menos ${min} dia${min > 1 ? "s" : ""} para ver os planos e pagar.` : `O mínimo é ${MIN_DIAS} dias por semana. Escolha pelo menos ${MIN_DIAS} dias para ver os planos e pagar.` };
   const vazio = st.dias.find(d => semFr(d) && !temEspecial(d));
   if (vazio) return { ok: false, motivo: `Em ${DIASEM[vazio]} você tirou o pão francês: escolha um pão especial para esse dia (passo 4).` };
   const nf = nFr();
@@ -475,13 +475,14 @@ function calc(){
   // feriados dentro de cada plano, nos dias escolhidos: não tem entrega, então não paga
   const valorDoDia = w => r2((nf && !semFr(w) ? paes / nf : 0) + (CONFIG.diasFrios[w] ? (st.frios[w] || []).reduce((s, i) => s + (CONFIG.frios[i] || 0), 0) : 0) + extraDia(w));
   const feriadosDe = k => per[k].sem === 0 ? [] : Object.keys(CONFIG.feriados).filter(D => D >= iso(per[k].ini) && D <= iso(per[k].fim) && st.dias.includes(parse(D).getDay()));
-  const cheio = {}, planos = {}, desc = {}, falta = {}, fer = {};
+  const cheio = {}, planos = {}, desc = {}, falta = {}, fer = {}, descFer = {};
   // Dia que já foi entregue (a entrega sai até 6h15) e ficou fora dos dias escolhidos agora também é cobrado
   const agora = new Date(), hojeD = iso(agora), jaRecebeu = D => D < hojeD || (D === hojeD && agora.getHours() >= 6);
   const antes = PENDENTES.filter(D => NUNCA_PAGOU || (D > hojeD && D !== segFechada())).filter(D => D < iso(per.inicio) || (!PERIODO.length && jaRecebeu(D) && !st.dias.includes(parse(D).getDay()))), ant = { valor: r2(ANTERIOR.valor + antes.length * VALOR_PENDENTE), txt: [ANTERIOR.txt, antes.map(D => ddmm(parse(D))).join(", ")].filter(Boolean).join(" + ") };
   per.disp.forEach(k => {
     fer[k] = feriadosDe(k);
-    cheio[k] = r2(semana * per[k].sem + avulso - fer[k].reduce((s, D) => s + valorDoDia(parse(D).getDay()), 0));
+    descFer[k] = r2(fer[k].reduce((s, D) => s + valorDoDia(parse(D).getDay()), 0));
+    cheio[k] = r2(semana * per[k].sem + avulso - descFer[k]);
     desc[k] = per[k].fechaMes && cheio[k] >= CONFIG.minimoDesconto;
     planos[k] = desc[k] ? r2(cheio[k] - CONFIG.descontoMensal) : cheio[k];
     falta[k] = per[k].fechaMes && !desc[k] ? r2(CONFIG.minimoDesconto - cheio[k]) : 0;
@@ -491,7 +492,7 @@ function calc(){
   });
   const textoAvulso = PERIODO.length ? `${textoPeriodoCombinado()} · ${per.avulsos.length} dias de entrega` : per.avulsos.length ? per.avulsos.map(d => DIASEM[d.getDay()]).join(" e ") + " (" + per.avulsos.map(ddmm).join(" e ") + ")" : "";
   if (avulso) linhas.push([PERIODO.length ? `Período combinado: ${textoAvulso}` : `Esta semana: ${textoAvulso}`, avulso]);
-  return { ok: true, linhas, semana, per, cheio, planos, desc, falta, avulso, textoAvulso, fer, ant };
+  return { ok: true, linhas, semana, per, cheio, planos, desc, falta, avulso, textoAvulso, fer, descFer, ant };
 }
 const NOMEPLANOC = (c, k) => k === "mensal" ? `Mensal (até ${ddmm(c.per.fimMensal || c.per.fimMes)})` : NOMEPLANO[k];
 const textoPeriodo = p => `${ddmm(p.ini)} a ${ddmm(p.fim)} · ${p.sem} semana${p.sem > 1 ? "s" : ""}`;
@@ -504,6 +505,32 @@ function feriadosPorDia(){
   for (let d = new Date(per.inicio); d <= fim; d = mais(d, 1)) if (CONFIG.feriados[iso(d)] && !out[d.getDay()]) out[d.getDay()] = iso(d);
   return out;
 }
+// Dia da semana que não tem NENHUMA entrega no período escolhido (Natal e Ano Novo: quinta e sexta): o botão fica travado (ordem do Marciel, 17/12/2026).
+// Quem já é cliente e recebe nesse dia continua com ele no plano, sem pagar a data; se o período pega uma semana normal, o dia volta a abrir.
+let FECHADOS = new Set();
+function entregasPorDia(){
+  const per = periodos(), k = per.disp.includes(st.plano) ? st.plano : per.disp[per.disp.length - 1], out = {};
+  for (let d = new Date(per.inicio); d <= per[k].fim; d = mais(d, 1)) { const w = d.getDay(); if (w >= 1 && w <= 5) { const o = out[w] = out[w] || { sim: [], nao: [] }; (CONFIG.feriados[iso(d)] ? o.nao : o.sim).push(iso(d)); } }
+  return out;
+}
+function diasDoPlano(){   // os dias que o cliente já recebe hoje (link pessoal ou nome na lista); null = cliente novo
+  let q = qp.get("n") && qp.get("p") ? qp : null;
+  if (LISTA && NOMES) { const x = NOMES.find(y => y.c === $("#cond").value), l = x && x.l && x.l[$("#nomeSel").value]; if (l) q = new URLSearchParams(l); }
+  if (!q || !q.get("p")) return null;
+  const l = (q.get("d") || "").split(",").map(Number).filter(x => x >= 1 && x <= 5); return l.length ? l : [1, 2, 3, 4, 5];
+}
+function acertaFechados(){
+  const antes = FECHADOS; FECHADOS = new Set();
+  if (PERIODO.length) return;
+  const e = entregasPorDia(), us = diasDoPlano() || [];
+  Object.keys(e).map(Number).forEach(w => { if (!e[w].sim.length && e[w].nao.length && e[w].nao.some(D => CONFIG.feriados[D] !== "combinado")) FECHADOS.add(w); });
+  st.dias = st.dias.filter(d => !FECHADOS.has(d) && !(antes.has(d) && !us.includes(d)));
+  FECHADOS.forEach(w => { if (us.includes(w)) st.dias.push(w); if (st.semF && st.semF[w] && !temEspecial(w)) delete st.semF[w]; });
+  st.dias.sort();
+}
+const marcados = () => st.dias.filter(d => !FECHADOS.has(d));   // os que a pessoa escolheu e têm entrega
+// com dias travados não dá para exigir 3: quem recebe seg, qua e sex fica com 2 nessas semanas
+const minDias = () => { if (!FECHADOS.size) return MIN_DIAS; const us = diasDoPlano(); return us ? Math.max(1, Math.min(2, us.filter(d => !FECHADOS.has(d)).length)) : 2; };
 // Dias com feriado que a pessoa deixou sem marcar: pode ser só por causa do feriado, e os dias marcados viram o plano dela (Grazi, dezembro/2026).
 // Antes do Pix o app pergunta. Quem já é cliente e nunca recebe nesse dia não é perguntado.
 function diasUsuais(){
@@ -514,7 +541,7 @@ function diasUsuais(){
 function feriadosSemMarcar(){
   if (PERIODO.length) return [];
   const fer = feriadosPorDia(), us = diasUsuais();
-  return DIAS.map(([d]) => d).filter(d => fer[d] && CONFIG.feriados[fer[d]] !== "combinado" && !st.dias.includes(d) && (!us || us.includes(d)));
+  return DIAS.map(([d]) => d).filter(d => fer[d] && !FECHADOS.has(d) && CONFIG.feriados[fer[d]] !== "combinado" && !st.dias.includes(d) && (!us || us.includes(d)));
 }
 let ferRespondido = "";
 const chaveFer = l => l.join() + "|" + st.dias.join();
@@ -539,6 +566,7 @@ function opcoesInicio(){
   return o;
 }
 function render(){
+  acertaFechados();
   // limpeza: dia desmarcado perde as escolhas; dia sem francês com só 3 dias não aceita pão especial de 2 un
   Object.keys(st.semF || {}).forEach(d => { if (!st.dias.includes(Number(d))) delete st.semF[d]; });
   if (semFrio(1) && (st.frios[1] || []).length) st.frios[1] = [];
@@ -546,11 +574,16 @@ function render(){
   st.dias.forEach(d => EXTRAS.forEach(e => { const m = st.extras[d]; if (m && m[e.k] != null && e.ops[m[e.k]] && (!opValida(d, e.ops[m[e.k]]) || !noDia(e, d) || semEsp(e, d))) delete m[e.k]; }));
   $("#paes").innerHTML = CONFIG.quantidades.map(q => [q, semanaPaes(q, 5)]).map(([q, v]) => `<button class="opt" type="button" data-paes="${q}" aria-pressed="${q === st.paes}">${q}<small>${brl(v)}/sem</small></button>`).join("");
   const fer = feriadosPorDia();
-  $("#dias").innerHTML = DIAS.map(([d, n]) => `<button class="opt" type="button" data-dia="${d}" aria-pressed="${st.dias.includes(d)}">${n}${fer[d] ? `<small>${CONFIG.feriados[fer[d]] === "combinado" ? "sem entrega" : "feriado"} ${ddmm(parse(fer[d]))}</small>` : ""}</button>`).join("");
+  const ent = PERIODO.length ? {} : entregasPorDia();
+  // dia com entrega numa semana e feriado na outra: mostra as datas, para ninguém achar que o dia todo está fora
+  const notaDia = d => { if (!fer[d]) return ""; if (CONFIG.feriados[fer[d]] === "combinado") return `sem entrega ${ddmm(parse(fer[d]))}`; if (FECHADOS.has(d)) return `sem entrega ${ent[d].nao.map(D => ddmm(parse(D))).join(" e ")}`; const e = ent[d]; return e && e.sim.length === 1 ? `só ${ddmm(parse(e.sim[0]))}` : `menos ${(e ? e.nao : [fer[d]]).map(D => ddmm(parse(D))).join(" e ")}`; };
+  $("#dias").innerHTML = DIAS.map(([d, n]) => `<button class="opt" type="button" data-dia="${d}" aria-pressed="${st.dias.includes(d) && !FECHADOS.has(d)}"${FECHADOS.has(d) ? ` disabled style="opacity:.5;cursor:not-allowed"` : ""}>${n}${fer[d] ? `<small>${notaDia(d)}</small>` : ""}</button>`).join("");
   $("#avisoFeriado").hidden = !Object.values(fer).some(D => CONFIG.feriados[D] !== "combinado");
-  $("#avisoFeriado").textContent = "Marque os dias em que você recebe sempre, mesmo os que têm feriado: no feriado não tem entrega e o dia não é cobrado.";
+  $("#hintDias").textContent = FECHADOS.size ? "Toque nos dias em que quer receber." : "De segunda a sexta, mínimo de 3 dias. Toque nos dias em que quer receber.";
+  const nomesFech = [...FECHADOS].sort().map(d => DIASEM[d]).join(" e ");
+  $("#avisoFeriado").textContent = FECHADOS.size ? `Por causa das festas, não vai ter entrega na ${nomesFech.replace(" e ", " e na ")} nesse período, e esses dias não são cobrados.` : "Marque os dias em que você recebe sempre, mesmo os que têm feriado: no feriado não tem entrega e o dia não é cobrado.";
   $("#frios").innerHTML = Object.entries(CONFIG.diasFrios).map(([d, nome]) => { const on = st.dias.includes(Number(d)); return `<div class="fday"><h3>${nome}</h3>${Object.entries(CONFIG.frios).map(([i, v]) => `<button class="fitem" type="button" data-fd="${d}" data-fi="${i}" aria-pressed="${(st.frios[d] || []).includes(i)}"${v == null || !on || semFrio(d) ? " disabled" : ""}><i class="ck"></i><span style="flex:1">${i}</span><small>${v == null ? "a confirmar" : "+ " + brl(v) + "/sem"}</small></button>`).join("")}${semFrio(d) && on ? `<p class="hint" style="margin:8px 0 0">O pedido de frios de amanhã já foi fechado na padaria. Nas outras segundas você pode pedir.</p>` : ""}${on ? "" : `<p class="hint" style="margin:8px 0 0">Marque ${nome.toLowerCase()} nos dias para escolher.</p>`}</div>`; }).join("");
-  $("#extras").innerHTML = !st.dias.length ? '<p class="hint">Marque os dias no passo 3 para escolher os pães de cada dia.</p>' : `<div class="xfotos">${EXTRAS.map(e => `<div><img src="fotos-paes/${e.foto[0]}" alt="${e.nome}"><b>${e.nome}</b>${e.dias ? `<small style="display:block;font-weight:400">só ${e.dias.map(w => DIASEM[w]).join(" e ")}</small>` : ""}</div>`).join("")}</div><div class="xgrid">` + DIAS.filter(([d]) => st.dias.includes(d)).map(([d]) => `<div class="xday"><div class="xh"><h3>${DIASEM[d]}</h3>${st.dias.length > 1 ? `<button class="rep" type="button" data-rep="${d}" title="Repetir nos outros dias">Repetir</button>` : ""}</div><div class="xit"><div class="xb"><b>Pão francês</b><div class="xops"><button class="xop" type="button" data-sf="${d}|0" aria-pressed="${!semFr(d)}">${st.paes} un</button><button class="xop" type="button" data-sf="${d}|1" aria-pressed="${semFr(d)}">Sem francês</button></div></div></div>${EXTRAS.filter(e => noDia(e, d) && !semEsp(e, d)).map(e => { const j = (st.extras[d] || {})[e.k]; return `<div class="xit"><div class="xb"><b>${e.nome}</b><div class="xops">${e.ops.map((o, k) => `<button class="xop" type="button" data-ex="${d}|${e.k}|${k}" aria-pressed="${j === k}"${opValida(d, o) ? "" : " disabled"}>${o.q + " un"}<small>${brl(o.v)}</small></button>`).join("")}</div></div></div>`; }).join("")}${EXTRAS.some(e => semEsp(e, d)) ? '<p class="hint" style="margin:6px 0 0">O pedido de pães especiais desta segunda já foi fechado na padaria. Nas outras segundas você pode pedir.</p>' : ""}<div class="xtot">${extraDia(d) ? "Dia: " + brl(extraDia(d)) : "nenhum"}</div></div>`).join("") + "</div>";
+  $("#extras").innerHTML = !marcados().length ? '<p class="hint">Marque os dias no passo 3 para escolher os pães de cada dia.</p>' : `<div class="xfotos">${EXTRAS.map(e => `<div><img src="fotos-paes/${e.foto[0]}" alt="${e.nome}"><b>${e.nome}</b>${e.dias ? `<small style="display:block;font-weight:400">só ${e.dias.map(w => DIASEM[w]).join(" e ")}</small>` : ""}</div>`).join("")}</div><div class="xgrid">` + DIAS.filter(([d]) => marcados().includes(d)).map(([d]) => `<div class="xday"><div class="xh"><h3>${DIASEM[d]}</h3>${st.dias.length > 1 ? `<button class="rep" type="button" data-rep="${d}" title="Repetir nos outros dias">Repetir</button>` : ""}</div><div class="xit"><div class="xb"><b>Pão francês</b><div class="xops"><button class="xop" type="button" data-sf="${d}|0" aria-pressed="${!semFr(d)}">${st.paes} un</button><button class="xop" type="button" data-sf="${d}|1" aria-pressed="${semFr(d)}">Sem francês</button></div></div></div>${EXTRAS.filter(e => noDia(e, d) && !semEsp(e, d)).map(e => { const j = (st.extras[d] || {})[e.k]; return `<div class="xit"><div class="xb"><b>${e.nome}</b><div class="xops">${e.ops.map((o, k) => `<button class="xop" type="button" data-ex="${d}|${e.k}|${k}" aria-pressed="${j === k}"${opValida(d, o) ? "" : " disabled"}>${o.q + " un"}<small>${brl(o.v)}</small></button>`).join("")}</div></div></div>`; }).join("")}${EXTRAS.some(e => semEsp(e, d)) ? '<p class="hint" style="margin:6px 0 0">O pedido de pães especiais desta segunda já foi fechado na padaria. Nas outras segundas você pode pedir.</p>' : ""}<div class="xtot">${extraDia(d) ? "Dia: " + brl(extraDia(d)) : "nenhum"}</div></div>`).join("") + "</div>";
   const ops = opcoesInicio(), atual = $("#inicio").value, ehRapida = ops.some(([v]) => v === atual);
   $("#quando").innerHTML = ops.map(([v, t, sub]) => `<button class="opt big" type="button" data-ini="${v}" aria-pressed="${atual === v && !st.outraData}"><b>${t}</b><small>${sub}</small></button>`).join("") + `<button class="opt big" type="button" data-ini="outra" aria-pressed="${!!st.outraData || !ehRapida}"><b>Outra data</b><small>${!ehRapida || st.outraData ? ddmm(parse(atual)) : "escolher no calendário"}</small></button>`;
   $("#outraData").hidden = !(st.outraData || !ehRapida);
@@ -558,11 +591,11 @@ function render(){
   const disp = c.ok ? c.per.disp : ["semanal", "quinzenal", "mensal"];
   const seloDe = k => c.ok && c.desc[k] ? `<span class="selo">${brl(CONFIG.descontoMensal)} de desconto</span>` : c.ok && c.falta[k] ? `<span class="selo cinza">falta ${brl(c.falta[k])} p/ desconto</span>` : "";
   $("#planos").innerHTML = disp.map(k => `<button class="opt big" type="button" data-plano="${k}" aria-pressed="${st.plano === k}"><b>${c.ok ? NOMEPLANOC(c, k) : NOMEPLANO[k]} ${seloDe(k)}</b><small>${c.ok ? (c.desc[k] ? `<s>${brl(c.cheio[k])}</s> ` : "") + brl(c.planos[k]) + " · " + textoPlano(c, k) : "—"}</small></button>`).join("") + (PERIODO.length ? "" : `<p class="regra">Pagando até o fim do mês, pedidos de ${brl(CONFIG.minimoDesconto)} ou mais ganham ${brl(CONFIG.descontoMensal)} de desconto.${c.ok && c.per.restam === 2 ? ` Faltam só 2 semanas em ${c.per.mes}: o quinzenal fecha o mês.` : c.ok && c.per.restam === 1 ? ` Última semana de ${c.per.mes}: o mensal já inclui ${c.per.mesMensal} inteiro.` : ""}</p>`);
-  $("#resumo").textContent = c.ok ? `${nFr() ? st.paes + " pães por dia" : "Só pães especiais"} · ${st.dias.length} dia${st.dias.length > 1 ? "s" : ""} por semana` : c.motivo;
-  $("#linhas").innerHTML = c.ok ? c.linhas.map(([t, v]) => `<div><span>${t}</span><b>${brl(v)}</b></div>`).join("") + `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Por semana</b></span><b>${brl(c.semana)}</b></div>` + (c.ant.valor ? `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Dias já recebidos ou antes do plano</b>${c.ant.txt ? "<br>" + esc(c.ant.txt) : ""}<br><small>somado no plano abaixo</small></span><b>+ ${brl(c.ant.valor)}</b></div>` : "") + (CREDITO ? `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Seu crédito</b><br><small>descontado no plano abaixo</small></span><b>− ${brl(CREDITO)}</b></div>` : "") : "";
+  $("#resumo").textContent = c.ok ? `${nFr() ? st.paes + " pães por dia" : "Só pães especiais"} · ${marcados().length} dia${marcados().length > 1 ? "s" : ""} por semana` : c.motivo;
+  $("#linhas").innerHTML = c.ok ? c.linhas.map(([t, v]) => `<div><span>${t}</span><b>${brl(v)}</b></div>`).join("") + `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Por semana</b></span><b>${brl(c.semana)}</b></div>` + (c.fer[st.plano] && c.fer[st.plano].length ? `<div><span>Sem entrega em ${c.fer[st.plano].map(D => ddmm(parse(D))).join(", ")}<br><small>já descontado no plano abaixo</small></span><b>− ${brl(c.descFer[st.plano])}</b></div>` : "") + (c.ant.valor ? `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Dias já recebidos ou antes do plano</b>${c.ant.txt ? "<br>" + esc(c.ant.txt) : ""}<br><small>somado no plano abaixo</small></span><b>+ ${brl(c.ant.valor)}</b></div>` : "") + (CREDITO ? `<div style="border-top:1px dashed var(--line);padding-top:6px"><span><b style="color:var(--ink)">Seu crédito</b><br><small>descontado no plano abaixo</small></span><b>− ${brl(CREDITO)}</b></div>` : "") : "";
   $("#calcPlanos").innerHTML = disp.map(k => `<button class="plan${c.ok && (c.desc[k] || c.falta[k]) ? " mensal" : ""}" type="button" data-plano="${k}" aria-pressed="${st.plano === k}">${c.ok && c.desc[k] ? `<span class="selo flut">Aproveite: ${brl(CONFIG.descontoMensal)} de desconto</span>` : c.ok && c.falta[k] ? `<span class="selo flut cinza">Falta ${brl(c.falta[k])} para ganhar ${brl(CONFIG.descontoMensal)} de desconto</span>` : ""}<span>${c.ok ? NOMEPLANOC(c, k) : NOMEPLANO[k]}<small>${c.ok ? textoPlano(c, k) : ""}</small></span><b>${c.ok && c.desc[k] ? `<s>${brl(c.cheio[k])}</s>` : ""}${c.ok ? brl(c.planos[k]) : "—"}</b></button>`).join("");
   $("#aviso").hidden = c.ok; $("#aviso").textContent = c.ok ? "" : c.motivo;
-  $("#avisoDias").hidden = st.dias.length >= MIN_DIAS; $("#avisoDias").textContent = `O mínimo é ${MIN_DIAS} dias por semana (você marcou ${st.dias.length}).`;
+  $("#avisoDias").hidden = marcados().length >= minDias(); $("#avisoDias").textContent = `O mínimo é ${minDias()} dia${minDias() > 1 ? "s" : ""}${FECHADOS.size ? " nesse período" : " por semana"} (você marcou ${marcados().length}).`;
   $("#confirmar").disabled = !c.ok; $("#barGo").disabled = !c.ok;
   $("#mini").style.gridTemplateColumns = `repeat(${disp.length},minmax(0,1fr))`;
   $("#mini").innerHTML = disp.map(k => `<button type="button" data-plano="${k}" aria-pressed="${st.plano === k}"><small>${NOMEPLANO[k]}</small><b>${c.ok ? brl(c.planos[k]) : "—"}</b>${c.ok && c.desc[k] ? `<i class="ok">−${brl(CONFIG.descontoMensal)} desconto</i>` : c.ok && c.falta[k] ? `<i class="falta">falta ${brl(c.falta[k])} p/ desconto</i>` : `<i>${!c.ok ? "" : PERIODO.length ? c.per.avulsos.length + " dias" : c.per[k].sem + (c.per[k].sem > 1 ? " semanas" : " semana")}</i>`}</button>`).join("");
@@ -575,7 +608,7 @@ document.addEventListener("click", e => {
   else if (b.dataset.fd) { const d = b.dataset.fd, i = b.dataset.fi, l = st.frios[d] || []; st.frios[d] = l.includes(i) ? l.filter(x => x !== i) : [...l, i]; }
   else if (b.dataset.ex) { const [d, k, j] = b.dataset.ex.split("|"); const m = st.extras[d] = st.extras[d] || {}; if (m[k] === Number(j)) delete m[k]; else m[k] = Number(j); }
   else if (b.dataset.sf) { const [d, v] = b.dataset.sf.split("|"); st.semF = st.semF || {}; if (v === "1") st.semF[d] = true; else delete st.semF[d]; }
-  else if (b.dataset.rep) { const src = st.extras[b.dataset.rep] || {}; const sf = semFr(b.dataset.rep); st.dias.forEach(d => { st.extras[d] = { ...src }; st.semF = st.semF || {}; if (sf) st.semF[d] = true; else delete st.semF[d]; }); toast("Repetido em todos os dias marcados"); }
+  else if (b.dataset.rep) { const src = st.extras[b.dataset.rep] || {}; const sf = semFr(b.dataset.rep); marcados().forEach(d => { st.extras[d] = { ...src }; st.semF = st.semF || {}; if (sf) st.semF[d] = true; else delete st.semF[d]; }); toast("Repetido em todos os dias marcados"); }
   else if (b.dataset.plano) { st.plano = b.dataset.plano; }
   else if (b.dataset.ini) { if (b.dataset.ini === "outra") { st.outraData = true; } else { st.outraData = false; $("#inicio").value = b.dataset.ini; } }
   else return;
@@ -599,7 +632,7 @@ function textoPedido(c){
     `Nome: ${$("#nome").value.trim()}`,
     `Condomínio: ${$("#cond").value} · ${$("#casa").value.trim()}`,
     nFr() ? `Pães: ${st.paes} por dia${nFr() < st.dias.length ? " (sem francês em: " + DIAS.filter(([d]) => st.dias.includes(d) && semFr(d)).map(([, n]) => n).join(", ") + ")" : ""}` : "Pães: sem pão francês, só pães especiais",
-    `Dias: ${DIAS.filter(([d]) => st.dias.includes(d)).map(([, n]) => n).join(", ")}`,
+    `Dias: ${DIAS.filter(([d]) => marcados().includes(d)).map(([, n]) => n).join(", ")}`,
     fr.length ? `Frios: ${fr.join(" | ")}` : "Frios: não",
     extrasTexto().length ? `Pães especiais: ${extrasTexto().join(" | ")}` : "Pães especiais: não",
     `Plano: ${NOMEPLANO[st.plano]} – ${brl(c.planos[st.plano])} (${textoPlano(c, st.plano)})`,
