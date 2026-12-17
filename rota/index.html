@@ -129,6 +129,16 @@ footer button{border:0;background:none;color:var(--brown);font:600 13px "DM Sans
 #mapaFicha .acts a,#mapaFicha .acts button{flex:1;min-height:52px;border-radius:10px;font:700 16px/1.1 "DM Sans",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-decoration:none;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 #mapaFicha .acts small{font-size:12px;font-weight:600;margin-top:2px}
 #mapaFicha .acts .ok{background:var(--ok);border-color:var(--ok);color:#fff}
+/* Entregue é de arrastar, não de tocar: com toque, o segundo clique caía no cliente seguinte, que aparece no mesmo lugar (Marciel, 17/12) */
+.desl{--x:0px;position:relative;height:52px;border-radius:12px;background:var(--okbg);border:2px solid var(--ok);overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+.desl .ch{position:absolute;left:0;top:0;bottom:0;width:calc(var(--x) + 56px);background:var(--ok);opacity:.35}
+.desl .tx{position:absolute;inset:0 6px 0 60px;display:flex;align-items:center;justify-content:center;text-align:center;font:800 15px/1.1 "DM Sans",sans-serif;color:var(--ok)}
+.desl .bo{position:absolute;left:0;top:0;bottom:0;width:56px;border-radius:9px;background:var(--ok);color:#fff;display:grid;place-items:center;font:800 24px/1 "DM Sans",sans-serif;transform:translateX(var(--x))}
+.desl.volta .bo{transition:transform .2s ease-out}.desl.volta .ch{transition:width .2s ease-out}
+.desl.cheio .ch{opacity:1}.desl.cheio .tx{color:#fff;inset:0 60px 0 6px}
+.st .acts{flex-wrap:wrap}.st .acts .desl{flex:1 0 100%}
+#mapaFicha .acts .desl{flex:2.4;height:56px}#mapaFicha .acts a{text-align:center}
+@media (prefers-reduced-motion:reduce){.desl.volta .bo,.desl.volta .ch{transition:none}}
 </style></head><body>
 <header><div class="top"><img src="../logo-pao-na-cesta.png" alt=""><div><h1 id="tit">Rota</h1><small id="sub">Carregando…</small></div></div>
 <div class="bar" aria-hidden="true"><i id="barra" style="width:0"></i></div><div class="prog"><span id="prog"></span><span id="paes"></span></div>
@@ -150,7 +160,9 @@ function toast(t){ document.querySelectorAll(".toast").forEach(x => x.remove());
 
 const cod = location.hash.replace(/^#/, "").trim();
 const GESTOR = new URLSearchParams(location.search).has("gestor");   // link do Marciel: só acompanha, sem o botão Entregue
-const botaoOk = (id, feito, rec) => GESTOR ? "" : `<button type="button" class="ok" data-ok="${id}">${rec ? (feito ? "✓ Recolhido · desfazer" : "✓ Recolhido") : feito ? "✓ Entregue · desfazer" : "✓ Entregue"}</button>`;
+const botaoOk = (id, feito, rec) => GESTOR ? "" : feito ? `<button type="button" class="ok" data-ok="${id}">${rec ? "✓ Recolhido · desfazer" : "✓ Entregue · desfazer"}</button>`
+  : `<div class="desl" data-desl="${id}" data-fim="${rec ? "✓ Recolhido" : "✓ Entregue"}" role="group" aria-label="Arraste para o lado para marcar ${rec ? "recolhido" : "entregue"}"><span class="ch"></span><span class="tx">${rec ? "Arraste: recolhido" : "Arraste: entregue"}</span><span class="bo" aria-hidden="true">»</span></div>`;
+let arrasto = null, redesenhar = false;   // enquanto o dedo arrasta, a tela não é refeita (senão o botão some debaixo do dedo)
 const HOJE = iso(new Date());
 let R = null, dia = null, app = ls.get("rota-app") || "google";
 const locais = {};          // locais salvos agora neste celular (antes de a gestão gravar no cliente)
@@ -188,18 +200,40 @@ else {
   })().catch(() => {});
 
   // Entregue / desfazer
+  const marcar = async (id, entregue) => {
+    R.entregues = R.entregues || {}; R.entregues[dia] = { ...(R.entregues[dia] || {}) };
+    if (entregue) R.entregues[dia][id] = Date.now(); else delete R.entregues[dia][id];
+    const campo = "entregues." + dia + "." + id;
+    if (entregue) M.sel = null;
+    render();
+    if (entregue && !M.aberto) window.scrollTo({ top: 0, behavior: "smooth" });
+    try { await gravar(campo, entregue ? Date.now() : null); }
+    catch (er) { toast("Sem internet: tente marcar de novo daqui a pouco."); }
+  };
+  // arrastar até o fim e soltar = entregue; soltou antes, o botão volta e nada é marcado
+  document.addEventListener("pointerdown", e => {
+    const el = e.target.closest("[data-desl]"); if (!el || arrasto || !e.isPrimary || e.button) return;
+    arrasto = { el, id: el.dataset.desl, dedo: e.pointerId, x0: e.clientX, max: el.clientWidth - 56, x: 0, texto: el.querySelector(".tx").textContent };
+    el.classList.remove("volta"); try { el.setPointerCapture(e.pointerId); } catch (er) {}
+  });
+  document.addEventListener("pointermove", e => {
+    const a = arrasto; if (!a || e.pointerId !== a.dedo) return;
+    a.x = Math.max(0, Math.min(a.max, e.clientX - a.x0));
+    const cheio = a.x >= a.max * .9;
+    a.el.style.setProperty("--x", a.x + "px"); a.el.classList.toggle("cheio", cheio);
+    a.el.querySelector(".tx").textContent = cheio ? a.el.dataset.fim : a.texto;
+  });
+  const soltar = e => {
+    const a = arrasto; if (!a || e.pointerId !== a.dedo) return;
+    arrasto = null;
+    if (e.type === "pointerup" && a.x >= a.max * .9) { redesenhar = false; if (navigator.vibrate) navigator.vibrate(60); marcar(a.id, true); return; }
+    a.el.classList.remove("cheio"); a.el.classList.add("volta"); a.el.style.setProperty("--x", "0px"); a.el.querySelector(".tx").textContent = a.texto;
+    if (e.type === "pointerup" && a.x < 10) toast("Arraste o botão verde para o lado até o fim.");
+    if (redesenhar) { redesenhar = false; render(); }
+  };
+  document.addEventListener("pointerup", soltar); document.addEventListener("pointercancel", soltar);
   document.addEventListener("click", async e => {
-    const b = e.target.closest("[data-ok]"); if (b) {
-      const id = b.dataset.ok, feito = !!((R.entregues || {})[dia] || {})[id];
-      R.entregues = R.entregues || {}; R.entregues[dia] = { ...(R.entregues[dia] || {}) };
-      if (feito) delete R.entregues[dia][id]; else R.entregues[dia][id] = Date.now();
-      render();
-      try { await gravar("entregues." + dia + "." + id, feito ? null : Date.now()); }
-      catch (er) { toast("Sem internet: tente marcar de novo daqui a pouco."); }
-      if (!feito && !M.aberto) window.scrollTo({ top: 0, behavior: "smooth" });
-      if (!feito && M.aberto) { M.sel = null; desenharMapa(); }
-      return;
-    }
+    const b = e.target.closest("[data-ok]"); if (b) { marcar(b.dataset.ok, false); return; }   // só o desfazer é de tocar
     const l = e.target.closest("[data-loc]"); if (l) {
       const it = itensDia().find(x => x.id === l.dataset.loc); if (!it) return;
       if (!confirm(`Você está parado na frente da casa de ${it.nome}${it.casa ? " (" + it.casa + ")" : ""}?\n\nO celular vai gravar este lugar como o local da casa.`)) return;
@@ -358,6 +392,7 @@ const COR_LINHA = "#B5541E";   // a mesma cor em todos os mapas (a do Careca); f
 const curto = n => { const p = String(n || "").replace(/\(.*?\)/g, "").split(/[\s\/]+/).filter(Boolean); return p.length > 1 ? p[0] + " " + p[1][0] + "." : p[0] || ""; };
 function desenharMapa(){
   if (!M.map || !R) return;
+  if (arrasto) { redesenhar = true; return; }
   const todos = V.itens.filter(it => !M.cond || it.cond === M.cond), com = todos.filter(locDe);
   const falta = todos.filter(it => !V.ok[it.id]), prox = falta[0];
   const nPaes = falta.reduce((s, it) => s + (it.paes || 0), 0), nRec = falta.filter(it => it.rec).length;
@@ -407,7 +442,7 @@ function desenharMapa(){
       <div class="lin"><div class="nm">${(() => { const p = String(it.nome || "").trim().split(/\s+/); const b = p.slice(1).join(" ") + (it.casa ? " " + it.casa : ""); return p.length > 1 ? esc(p[0]) + "<br>" + esc(b) : esc(p[0] || "") + (it.casa ? "<br>" + esc(it.casa) : ""); })()}</div><i class="vao"></i><div class="pq${it.especiais && it.especiais.length && !it.rec ? " pqe" : ""}">${it.rec ? `<b>🧺</b>buscar` : it.especiais && it.especiais.length ? `<span class="ee">🔵 ${esc(it.especiais.join(", "))}</span>${it.paes ? `<span class="ef">+ <b>${it.paes}</b> ${it.paes === 1 ? "pão francês" : "pães franceses"}</span>` : `<span class="ef">só pão especial</span>`}` : it.paes ? `<b>${it.paes}</b>${it.paes === 1 ? "pão" : "pães"}` : `<b>0</b>francês`}</div></div>
       ${it.aviso ? `<div class="dav">⚠️ ${esc(it.aviso)}</div>` : ""}${it.frios && it.frios.length ? `<div class="dfr">🧀 Levar: ${esc(it.frios.join(", "))}</div>` : ""}${it.nova ? `<div class="cestaG">🧺 LEVAR A CESTA</div>` : ""}${it.rec ? `<div class="buscaG">🧺 BUSCAR A CESTA · não entregar pão</div>` : ""}</div>
     ${locDe(it) ? "" : `<div class="aviso">Sem local salvo nesta casa</div>`}
-    <div class="acts"><a href="${linkIr(it)}" target="_blank" rel="noopener">➜ Ir<small>através do ${app === "waze" ? "Waze" : "Google Maps"}</small></a>${botaoOk(it.id, feito, it.rec)}</div>`;
+    <div class="acts"><a href="${linkIr(it)}" target="_blank" rel="noopener">➜ Ir<small>pelo ${app === "waze" ? "Waze" : "Google Maps"}</small></a>${botaoOk(it.id, feito, it.rec)}</div>`;
   enquadrar();
 }
 
@@ -437,6 +472,7 @@ setInterval(travaRota, 60000);      // página aberta de um dia para o outro tam
 
 function render(){
   if (!R || travaRota()) return;
+  if (arrasto) { redesenhar = true; return; }
   const dias = Object.keys(R.dias || {}).filter(D => D >= HOJE).sort();
   if (!dia || !dias.includes(dia)) dia = dias[0];
   $("#tit").textContent = "Rota do " + (R.entregador || "");
