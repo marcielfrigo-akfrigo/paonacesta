@@ -341,7 +341,7 @@ const opValida = (d, o) => !(semFr(d) && st.dias.length === 3 && o.q === 2);
 // pão especial que só sai em alguns dias da semana (ex.: chocotone na quinta e na sexta)
 const noDia = (e, d) => !e.dias || e.dias.includes(Number(d));
 // Sem pão especial numa data só (acabou na padaria): quem começa nessa segunda não vê a opção; nas segundas seguintes volta a ter
-const SEM_ESP = { "2026-12-07": ["batata", "caseirinho"] };
+const SEM_ESP = { "2026-12-07": ["batata", "caseirinho"], "2026-12-21": ["batata", "caseirinho"] };
 // Domingo à noite a padaria já recebeu o pedido final de segunda (ordem do Marciel, 13/12/2026):
 // depois das 19h não dá mais para pedir pão especial para a segunda, e depois das 20h também não dá para pedir frios.
 const corteSeg = h => { const a = new Date(), dom = a.getDay() === 0 && a.getHours() >= h, seg = a.getDay() === 1 && a.getHours() < 6; if (!dom && !seg) return ""; const D = iso(dom ? mais(a, 1) : a); return CONFIG.feriados[D] ? "" : D; };
