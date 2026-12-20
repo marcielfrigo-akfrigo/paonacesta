@@ -949,7 +949,8 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
           <div class="acts" style="flex-direction:column;align-items:stretch"><button class="b pri sm" type="button" data-ped="${p.id}">Pix caiu: aceitar e marcar pago</button><button class="b danger sm" type="button" data-pedx="${p.id}">Recusar</button></div></div></div>`; }).join("")}</div></section>`;
   }
   function painelDevendoParado(){
-    const lst = clientes.filter(devendoParado).sort((a, b) => a.condominio.localeCompare(b.condominio) || a.nome.localeCompare(b.nome));
+    // Suspenso não entra neste quadro (ordem do Marciel, 20/12/2026): aqui fica só quem deve e não pagou para receber
+    const lst = clientes.filter(c => devendoParado(c) && !suspAgora(c)).sort((a, b) => a.condominio.localeCompare(b.condominio) || a.nome.localeCompare(b.nome));
     const tot = lst.reduce((s, c) => s + liquidoDevido(c), 0);
     return `<section class="panel" style="margin-bottom:18px;border-color:var(--due)"><div class="ptitle" style="background:color-mix(in srgb,var(--due) 10%,transparent)"><h2>Devendo e sem receber <span class="count">${lst.length}</span></h2><span class="muted">${lst.length ? `${brl(tot)} em aberto. Suspensos por falta de pagamento: só voltam a receber quando pagarem.` : ""}</span></div>
       ${lst.length ? `<div class="rows">${lst.map(c => linha(c, true) + `<div class="note" style="margin:0 16px 10px">Devendo: ${esc(textoDevido(c))}</div>`).join("")}</div>` : `<div class="empty">${ic("basket")}<h3>Ninguém devendo.</h3></div>`}</section>`;
