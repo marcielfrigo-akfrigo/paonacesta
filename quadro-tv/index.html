@@ -156,6 +156,8 @@ body{font-family:"DM Sans",Roboto,"Helvetica Neue",Arial,sans-serif;color:#000;c
     var pegaF = function (c, it) { return (c.fri || {})[it]; }, rot = function (it) { return it; };
     bloco("PÃES ESPECIAIS", comAlgo(dia.esp), rot, pegaF);
     bloco("FRIOS", comAlgo(dia.fri), rot, pegaF);
+    // cesta vazia para cliente nova: o entregador leva junto (pedido do Marciel, 20/12)
+    if (soma(cols, function (c) { return c.ces; }) > 0) bloco("CESTA", ["Levar cesta vazia"], rot, function (c) { return c.ces; });
     return out;
   }
 
@@ -173,6 +175,7 @@ body{font-family:"DM Sans",Roboto,"Helvetica Neue",Arial,sans-serif;color:#000;c
   var DESENHO = {
     "PÃO FRANCÊS": '<g transform="rotate(-14 24 16)"><rect x="3" y="8" width="42" height="16" rx="8" fill="#eab25c" stroke="#7a3f16" stroke-width="2.2"/><path d="M14 10l5 8M23 9.500l5 8M32 10l5 8" fill="none" stroke="#fff1cf" stroke-width="2.600" stroke-linecap="round"/></g>',
     "PÃES ESPECIAIS": '<path d="M7 26C1 22 4 13 12 13 14 6 22 5 25 8 30 5 36 8 37 13 45 13 47 22 41 26Z" fill="#eab25c" stroke="#7a3f16" stroke-width="2.200" stroke-linejoin="round"/><path d="M17 16c2-2 4-2 6 0M28 15c2-2 4-2 5 0" fill="none" stroke="#fff1cf" stroke-width="2.400" stroke-linecap="round"/>',
+    "CESTA": '<path d="M14 13C14 4 34 4 34 13" fill="none" stroke="#7a3f16" stroke-width="2.600" stroke-linecap="round"/><path d="M5 13h38l-5 15H10z" fill="#eab25c" stroke="#7a3f16" stroke-width="2.200" stroke-linejoin="round"/><path d="M14 17v7M24 17v7M34 17v7" stroke="#fff1cf" stroke-width="2.400" stroke-linecap="round"/>',
     "FRIOS": '<path d="M4 18L31 5c8 1 12 6 13 13z" fill="#f6cf6b" stroke="#7a3f16" stroke-width="2.200" stroke-linejoin="round"/><path d="M4 18h40v10H4z" fill="#eab25c" stroke="#7a3f16" stroke-width="2.200" stroke-linejoin="round"/><circle cx="14" cy="23" r="2.200" fill="#fff1cf"/><circle cx="28" cy="22.500" r="2.800" fill="#fff1cf"/><circle cx="37" cy="24" r="1.700" fill="#fff1cf"/>'
   };
   var CALEND = '<path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>';

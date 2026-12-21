@@ -800,7 +800,8 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     const pe = M.porE, ehEspP = i => /^(Pão de batata|Pão caseirinho|Vitaminado|Chocotone)/.test(i), its = Object.keys(M.friT).sort();
     const ordem = e => { const k = ENT.indexOf(e); return k < 0 ? 99 : k; };
     const cols = Object.keys(pe).filter(e => pe[e].paes > 0 || pe[e].lista.length).sort((a, b) => ordem(a) - ordem(b))
-      .map(e => ({ n: e, cor: COR[e] || "", ent: pe[e].lista.length, paes: pe[e].paes, sac: pe[e].sac, fri: pe[e].frios }));
+      .map(e => ({ n: e, cor: COR[e] || "", ent: pe[e].lista.length, paes: pe[e].paes, sac: pe[e].sac, fri: pe[e].frios,
+        ces: pe[e].lista.filter(({ c }) => ehNova(c, M.D)).length }));   // cestas vazias para levar (cliente nova), pedido do Marciel 20/12
     return { cols, esp: its.filter(ehEspP), fri: its.filter(i => !ehEspP(i)) };
   }
   async function publicarQuadro(){
