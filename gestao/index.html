@@ -569,8 +569,11 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   const status = c => cancelou(c) ? "fim" : fechada(c) ? "due" : suspAgora(c) || devendoParado(c) ? "off" : pago(c) ? "ok" : emCortesia(c) ? "cort" : "due";
   // Devendo e sem receber: ficou devendo entrega já feita e não recebe a próxima (suspenso, cancelado ou barrado por não pagar)
   const liquidoDevido = c => r2(Math.max(0, devido(c) - credDe(c.id)));
+  const DIVIDA_MINIMA = 15;
   function devendoParado(c){
     if (!(liquidoDevido(c) > 0)) return false;
+    // Ordem do Marciel (27/12/2026): dívida antiga abaixo de R$ 15 não separa o cliente; ele segue normal na cobrança (o valor continua somado no link)
+    if (!fechada(c) && liquidoDevido(c) < DIVIDA_MINIMA) return false;
     if (cancelou(c) || fechada(c) || suspAgora(c)) return true;
     const D = proxEntrega();
     if ((c.pagoAte || "") >= D || D < "2026-12-14") return false;
