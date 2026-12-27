@@ -619,7 +619,7 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     if (c.inicio && D < c.inicio) return false;
     // Para sempre (ordem do Marciel, 13/12/2026): quem não pagou fica sem pão até pagar. Vale a partir da véspera do dia.
     // Quem nunca pagou (cliente novo depois da cortesia) continua recebendo: a regra da cortesia não muda.
-    if (D >= "2026-12-14" && (c.pagoAte || "") < D && iso(hoje) >= addDays(D, -1) && pags.some(p => p.clienteId === c.id)) return false;
+    if (D >= "2026-12-14" && (c.pagoAte || "") < D && iso(hoje) >= addDays(D, -1) && pags.some(p => p.clienteId === c.id) && !(c.semPagarEm || []).includes(D)) return false;   // semPagarEm: dias que o Marciel liberou um a um, mesmo sem pagar (continua devendo)
     if (semanaSemPagar(c, D)) return false;
     if (Array.isArray(c.dias) && c.dias.length && !c.dias.includes(w) && !(c.maisDias || []).includes(D)) return false;   // maisDias: dia avulso trocado (ex.: quinta vira sexta nesta semana)
     if ((c.fora || []).includes(D)) return false;
