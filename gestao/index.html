@@ -574,6 +574,8 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
     if (!(liquidoDevido(c) > 0)) return false;
     // Ordem do Marciel (27/12/2026): dívida antiga abaixo de R$ 15 não separa o cliente; ele segue normal na cobrança (o valor continua somado no link)
     if (!fechada(c) && liquidoDevido(c) < DIVIDA_MINIMA) return false;
+    // Liberado pelo Marciel um a um: dividaNormal = dia da liberação; vale até o próximo pagamento (a dívida continua somada no link)
+    if (!fechada(c) && c.dividaNormal && (c.pagoAte || "") < c.dividaNormal) return false;
     if (cancelou(c) || fechada(c) || suspAgora(c)) return true;
     const D = proxEntrega();
     if ((c.pagoAte || "") >= D || D < "2026-12-14") return false;
