@@ -398,8 +398,9 @@ const INICIO_SEMANA = (() => {
   return virou ? null : segAtual;
 })();
 // Quem já é cliente (link pessoal) já está na rota: pode seguir no próximo dia útil a qualquer hora
-// Todo domingo, depois do pedido final para a padaria (20h40), ninguém mais paga a segunda: quem não pagou não recebe, então ela não é cobrada nem na própria segunda nem no resto da semana (Marciel, 13/12/2026)
-const segFechada = () => { const a = new Date(), w = a.getDay(); if (w) return iso(mais(a, 1 - w)); return a.getHours() * 60 + a.getMinutes() >= 20 * 60 + 40 ? iso(mais(a, 1)) : ""; };
+// A segunda pode ser paga até a meia-noite de domingo, só com pão francês (Marciel, 27/12/2026): a lista vai para a padaria às 20h40 e ele manda buscar os pães a mais de manhã.
+// Frios e pães especiais fecham antes (corteSeg). Virou segunda: quem não pagou não recebe, então ela não é cobrada nem na própria segunda nem no resto da semana (Marciel, 13/12/2026)
+const segFechada = () => { const a = new Date(), w = a.getDay(); return w ? iso(mais(a, 1 - w)) : ""; };
 function primeiroDia(){
   const f = segFechada();
   // cliente antigo que não pagou não recebeu: o plano começa no próximo dia de entrega (quem nunca pagou, ?np=1, recebe do mesmo jeito)
