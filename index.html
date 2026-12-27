@@ -667,7 +667,16 @@ async function enviarAoBanco(c){
 function toast(t){ document.querySelectorAll(".toast").forEach(x => x.remove()); const el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2600); }
 async function copiar(t, msg){ try { await navigator.clipboard.writeText(t); toast(msg); } catch (e) { const r = document.createRange(); r.selectNodeContents($("#pixCode")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Selecione e copie o código"); } }
 
+// Página aberta desde antes do corte (19h dos especiais, 20h dos frios): confere a hora de novo no toque e tira o que já fechou, avisando o cliente
+function fechouAgora(){
+  const f = () => { const c = calc(); return c.ok ? JSON.stringify(dadosPedido(c).f) : ""; };
+  const antes = f(); render(); if (antes === f()) return false;
+  salvar(); $("#tela-pix").hidden = true; $("#tela-pedido").hidden = false; $("#bar").hidden = false;
+  toast("O pedido da padaria para amanhã já fechou. Tiramos esse item da segunda: confira o novo valor."); $("#extras").scrollIntoView({ behavior: "smooth", block: "center" });
+  return true;
+}
 function confirmar(){
+  if (fechouAgora()) return;
   const c = calc(); if (!c.ok) { toast(c.motivo); $("#dias").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   // quem veio pelo link pessoal já é cliente: o Pão na Cesta já sabe onde entregar, a casa não é obrigatória
   // primeiro o condomínio; no link do grupo o nome tem de ser um dos cadastrados naquele condomínio
