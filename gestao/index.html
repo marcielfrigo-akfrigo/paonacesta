@@ -585,7 +585,8 @@ document.querySelectorAll("img[data-logo]").forEach(i=>i.src=LOGOS[i.dataset.log
   const credDe = id => credAberto(id).reduce((s, k) => s + (Number(k.valor) || 0), 0);
   const devendo = () => clientes.filter(c => status(c) === "due");
   // Pagou para receber a partir de "ini": se a suspensão cobre esse dia, ela acaba (campos para gravar no cliente)
-  const fimSuspensao = (c, ini) => ({ ...(cancelou(c) ? { cancelado: false, recolher: false, recolherEm: null } : {}), ...(c.suspenso && ini && (!c.suspIni || c.suspIni <= ini) && (!c.volta || c.volta > ini) ? { suspenso: false, suspIni: "", volta: "", motivo: "" } : {}) });
+  // Ordem do Marciel (27/12/2026): se a volta já é a próxima entrega, pagar também tira a suspensão na hora (não fica "Suspenso, mas já pagou")
+  const fimSuspensao = (c, ini) => ({ ...(cancelou(c) ? { cancelado: false, recolher: false, recolherEm: null } : {}), ...(c.suspenso && ini && (!c.suspIni || c.suspIni <= ini) && (!c.volta || c.volta > ini || c.volta <= proxEntrega()) ? { suspenso: false, suspIni: "", volta: "", motivo: "" } : {}) });
   // Suspenso agora, mas com um pagamento feito depois de suspender que cobre hoje: provavelmente esqueceram de tirar a suspensão
   const suspensoPago = () => clientes.filter(c => status(c) === "off" && pags.some(p => p.clienteId === c.id && (!c.suspIni || p.data >= c.suspIni) && (p.antes || "") < HOJE && (p.depois || "") >= HOJE));
 
