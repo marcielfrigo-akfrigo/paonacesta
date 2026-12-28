@@ -125,6 +125,12 @@ footer button{border:0;background:none;color:var(--brown);font:600 13px "DM Sans
 #mapaFicha .dest .dfr{background:#ffd600;color:#000;font-weight:800;font-size:17px;line-height:1.2;border-radius:8px;padding:5px 10px;margin-top:8px}
 #mapaFicha .dest .cestaG{display:block;font-size:20px;text-align:center;margin-top:8px}
 #mapaFicha .aviso{color:var(--red);font-weight:700;font-size:14px;margin-top:6px}
+/* paradas sem ponto no mapa: ficam numa faixa em cima, para o entregador tocar e confirmar (Marciel, 28/12) */
+#mapaSem{background:var(--yel);border-bottom:2px solid #d9a400;padding:6px 10px 8px;max-height:32vh;overflow:auto;flex:0 0 auto}
+#mapaSem small{display:block;font-weight:700;font-size:13px;margin-bottom:4px}
+#mapaSem button{display:block;width:100%;min-height:48px;text-align:left;background:#fff;color:#000;border:2px solid #d9a400;border-radius:10px;padding:6px 10px;font:700 15px/1.25 "DM Sans",sans-serif;margin-top:4px}
+#mapaSem button.sel{border-color:#000}#mapaSem button span{display:block;font-weight:600;font-size:14px}
+#mapaFicha .rua{font-size:16px;font-weight:700;margin-top:6px}
 #mapaFicha .acts{display:flex;gap:6px;margin-top:8px}
 #mapaFicha .acts a,#mapaFicha .acts button{flex:1;min-height:52px;border-radius:10px;font:700 16px/1.1 "DM Sans",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-decoration:none;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 #mapaFicha .acts small{font-size:12px;font-weight:600;margin-top:2px}
@@ -144,7 +150,7 @@ footer button{border:0;background:none;color:var(--brown);font:600 13px "DM Sans
 <div class="bar" aria-hidden="true"><i id="barra" style="width:0"></i></div><div class="prog"><span id="prog"></span><span id="paes"></span></div>
 <div class="dias" id="dias" role="tablist"></div></header>
 <main id="main"><p class="vazio">Carregando a rota…</p></main>
-<div id="mapa" hidden><div class="mt"><b id="mapaTit"></b><button type="button" data-fechar-mapa>✕ Lista</button></div><div id="mapaCaixa"><div id="mapaArea"></div><button type="button" id="btNorte" data-norte hidden aria-label="Voltar o norte para cima"><i>N</i></button><button type="button" id="btSeguir" data-seguir aria-pressed="false" hidden>🧭 Seguir direção</button></div><div id="mapaFicha"></div></div>
+<div id="mapa" hidden><div class="mt"><b id="mapaTit"></b><button type="button" data-fechar-mapa>✕ Lista</button></div><div id="mapaSem" hidden></div><div id="mapaCaixa"><div id="mapaArea"></div><button type="button" id="btNorte" data-norte hidden aria-label="Voltar o norte para cima"><i>N</i></button><button type="button" id="btSeguir" data-seguir aria-pressed="false" hidden>🧭 Seguir direção</button></div><div id="mapaFicha"></div></div>
 <script>window.FIREBASE_CONFIG = {"apiKey":"AIzaSyCDjC2i08rrbegFaBAPRg33wJLuHLjmEWk","authDomain":"pao-na-cesta.firebaseapp.com","projectId":"pao-na-cesta","storageBucket":"pao-na-cesta.firebasestorage.app","messagingSenderId":"562755057813","appId":"1:562755057813:web:61f7132e3d23bb211c039c"};</script>
 <script type="module">
 // O Firebase é carregado depois (import dinâmico): a rota aparece primeiro por uma leitura simples, que funciona em qualquer celular
@@ -255,6 +261,7 @@ else {
       }, () => toast("Não consegui o GPS. Libere a localização para o navegador e tente de novo."), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
       return;
     }
+    const sm = e.target.closest("[data-sem]"); if (sm) { M.sel = sm.dataset.sem; desenharMapa(); return; }
     const m = e.target.closest("[data-mapa]"); if (m) { abrirMapa(m.dataset.mapa); return; }
     if (e.target.closest("[data-fechar-mapa]")) { fecharMapa(); return; }
     if (e.target.closest("[data-seguir]")) { ligarSeguir(!M.seguindo); return; }
@@ -436,6 +443,10 @@ function desenharMapa(){
     L.marker([l.lat, l.lng], { icon: L.divIcon({ className: "", html: `<div class="ponto"></div>${html}`, iconSize: [0, 0] }), zIndexOffset: it.id === M.sel ? 2000 : it === prox ? 1000 : feito ? -1000 : it.rec ? 700 : it.nova ? 600 : fr ? 500 : 0 })
       .on("click", ev => { L.DomEvent.stopPropagation(ev); M.sel = it.id; desenharMapa(); }).addTo(M.camada);
   });
+  // quem não tem local salvo não aparece no mapa: vai na faixa de cima, com o endereço; tocar abre a ficha com o botão de confirmar
+  const semLocal = falta.filter(it => !locDe(it)), faixa = $("#mapaSem");
+  faixa.hidden = !semLocal.length;
+  faixa.innerHTML = semLocal.length ? `<small>📍 Sem ponto no mapa: toque para abrir</small>` + semLocal.map(it => `<button type="button" class="${it.id === M.sel ? "sel" : ""}" data-sem="${esc(it.id)}">${it.rec ? "🧺 BUSCAR A CESTA" : it.paes ? it.paes + " pães" : "Entregar"} · ${esc(it.nome)}<span>${esc([it.rua, it.casa, it.cond].filter(Boolean).join(", "))}</span></button>`).join("") : "";
   // o painel de baixo muda a altura do mapa: só enquadra as casas depois de ele estar na tela
   const enquadrar = () => {
     M.map.invalidateSize({ pan: false });
@@ -449,7 +460,7 @@ function desenharMapa(){
   $("#mapaFicha").innerHTML = `<div class="dest${feito ? " ok" : it.rec ? " rec" : ""}"><small>${it.rec ? (feito ? "Cesta recolhida" : "Buscar a cesta") : feito ? "Entregue" : it === prox ? "Próxima" : "Casa"} · nº ${V.num.get(it.id)}</small>
       <div class="lin"><div class="nm">${(() => { const p = String(it.nome || "").trim().split(/\s+/); const b = p.slice(1).join(" ") + (it.casa ? " " + it.casa : ""); return p.length > 1 ? esc(p[0]) + "<br>" + esc(b) : esc(p[0] || "") + (it.casa ? "<br>" + esc(it.casa) : ""); })()}</div><i class="vao"></i><div class="pq${it.especiais && it.especiais.length && !it.rec ? " pqe" : ""}">${it.rec ? `<b>🧺</b>buscar` : it.especiais && it.especiais.length ? `<span class="ee">🔵 ${esc(it.especiais.join(", "))}</span>${it.paes ? `<span class="ef">+ <b>${it.paes}</b> ${it.paes === 1 ? "pão francês" : "pães franceses"}</span>` : `<span class="ef">só pão especial</span>`}` : it.paes ? `<b>${it.paes}</b>${it.paes === 1 ? "pão" : "pães"}` : `<b>0</b>francês`}</div></div>
       ${it.aviso ? `<div class="dav">⚠️ ${esc(it.aviso)}</div>` : ""}${it.frios && it.frios.length ? `<div class="dfr">🧀 Levar: ${esc(it.frios.join(", "))}</div>` : ""}${it.nova ? `<div class="cestaG">🧺 LEVAR A CESTA</div>` : ""}${it.rec ? `<div class="buscaG">🧺 BUSCAR A CESTA · não entregar pão</div>` : ""}</div>
-    ${locDe(it) ? "" : `<div class="aviso">Sem local salvo nesta casa</div>`}
+    ${locDe(it) ? "" : `<div class="rua">${esc([it.rua, it.casa, it.cond].filter(Boolean).join(", "))}</div><div class="aviso">Sem ponto no mapa: vá pelo endereço</div>`}
     <div class="acts"><a href="${linkIr(it)}" target="_blank" rel="noopener">➜ Ir<small>pelo ${app === "waze" ? "Waze" : "Google Maps"}</small></a>${botaoOk(it.id, feito, it.rec)}</div>`;
   enquadrar();
 }
